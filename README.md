@@ -21,6 +21,16 @@ The front-end is its own public repo: [bbesaut/giftCardFrontend](https://github.
 
 Both run on Render's free tier, which spins down after a period of inactivity - the first request after a while can take a minute or two to wake the service back up before it responds.
 
+### Try it live
+
+No local setup needed - log into the staging or production front-end above, or call the API directly via its Swagger UI ([staging](https://giftcardmicroservice-staging.onrender.com/swagger-ui.html) / [production](https://giftcard-microservice.onrender.com/swagger-ui.html)):
+
+| Email | Password | Role |
+|---|---|---|
+| client@finovago.com | client123 | MERCHANT, owner of the demo merchant |
+
+An `admin@finovago.com` ADMIN account also exists; ask the maintainer for its credentials if you need admin-side testing. More demo data (other merchants, cards, history) is available locally only - see [Dev data](#dev-data-seeding-and-reset).
+
 ## Highlights
 
 - **Multi-tenancy**: every card belongs to one merchant; the tenant always comes from the JWT or API key, never from client input. Cross-tenant lookups return `404`, so existence is never leaked.
@@ -120,12 +130,7 @@ Every merchant has cards in each state (active, high balance, expiring soon, dea
 
 **Accounts**
 
-| Email | Password | Role |
-|---|---|---|
-| client@finovago.com | client123 | MERCHANT (owner of the demo merchant) - exists in every environment, including staging and production |
-| every other seeded account (~10 in total: the demo merchant's employees, and an owner + employees for each of the other 4 merchants), e.g. owner@librairie-du-coin.example.com | Passw0rd! | MERCHANT - seeded, dev-only |
-
-An `admin@finovago.com` ADMIN account also exists in every environment, including staging and production - its credentials aren't published here; ask the maintainer for them if you need admin-side testing.
+`client@finovago.com` / `client123` (see [Try it live](#try-it-live) above) also owns this seeded demo merchant locally. Every other seeded account (~10 in total: the demo merchant's employees, and an owner + employees for each of the other 4 merchants) uses the password `Passw0rd!`, e.g. `owner@librairie-du-coin.example.com` - local-dev-only, like the rest of this dataset.
 
 The demo merchant's API key is printed in the job's output (`API key for Finovago Demo Merchant (dev only)`). The full list of accounts and cards lives in [`SeedCatalog`](src/main/java/com/finovago/p2p/devseed/SeedCatalog.java).
 
