@@ -8,6 +8,19 @@ Multi-tenant REST API for issuing, redeeming, holding and refunding gift cards. 
 
 Built as a production-style service: money-safe operations (idempotency, append-only ledger), layered security, observability and a real-PostgreSQL test suite.
 
+## Environments
+
+This isn't just run locally - it's deployed on Render, with separate **staging** and **production** environments for both this API and its front-end:
+
+| | API (this repo) | Front-end |
+|---|---|---|
+| Staging | https://giftcardmicroservice-staging.onrender.com | https://giftcardfrontend-staging.onrender.com/ |
+| Production | https://giftcard-microservice.onrender.com | https://giftcardfrontend.onrender.com/ |
+
+The front-end is its own public repo: [bbesaut/giftCardFrontend](https://github.com/bbesaut/giftCardFrontend).
+
+Both run on Render's free tier, which spins down after a period of inactivity - the first request after a while can take a minute or two to wake the service back up before it responds.
+
 ## Highlights
 
 - **Multi-tenancy**: every card belongs to one merchant; the tenant always comes from the JWT or API key, never from client input. Cross-tenant lookups return `404`, so existence is never leaked.
