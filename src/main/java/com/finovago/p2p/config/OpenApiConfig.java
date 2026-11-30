@@ -1,11 +1,24 @@
 package com.finovago.p2p.config;
 
+import io.swagger.v3.oas.annotations.enums.SecuritySchemeType;
+import io.swagger.v3.oas.annotations.security.SecurityScheme;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
+
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springdoc.core.models.GroupedOpenApi;
 
+// Global bearerAuth requirement below lets "Try it out" send a pasted JWT from the "Authorize"
+// button - without it, Swagger UI has no way to attach the Authorization header to a request.
+@SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 @Configuration
 public class OpenApiConfig {
+
+    @Bean
+    OpenAPI securedOpenApi() {
+        return new OpenAPI().addSecurityItem(new SecurityRequirement().addList("bearerAuth"));
+    }
 
     @Bean
     GroupedOpenApi publicApi() {
