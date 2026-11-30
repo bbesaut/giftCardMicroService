@@ -8,6 +8,29 @@ Multi-tenant REST API for issuing, redeeming, holding and refunding gift cards. 
 
 Built as a production-style service: money-safe operations (idempotency, append-only ledger), layered security, observability and a real-PostgreSQL test suite.
 
+## Environments
+
+This isn't just run locally - it's deployed on Render, with separate **staging** and **production** environments for both this API and its front-end:
+
+| | API (this repo) | Front-end |
+|---|---|---|
+| Staging | https://giftcardmicroservice-staging.onrender.com | https://giftcardfrontend-staging.onrender.com/ |
+| Production | https://giftcard-microservice.onrender.com | https://giftcardfrontend.onrender.com/ |
+
+The front-end is its own public repo: [bbesaut/giftCardFrontend](https://github.com/bbesaut/giftCardFrontend).
+
+Both run on Render's free tier, which spins down after a period of inactivity - the first request after a while can take a minute or two to wake the service back up before it responds.
+
+### Try it live
+
+No local setup needed - log into the staging or production front-end above, or call the API directly via its Swagger UI ([staging](https://giftcardmicroservice-staging.onrender.com/swagger-ui.html) / [production](https://giftcard-microservice.onrender.com/swagger-ui.html)):
+
+| Email | Password | Role |
+|---|---|---|
+| client@finovago.com | client123 | MERCHANT, owner of the demo merchant |
+
+An `admin@finovago.com` ADMIN account also exists; ask the maintainer for its credentials if you need admin-side testing. More demo data (other merchants, cards, history) is available locally only - see [Dev data](#dev-data-seeding-and-reset).
+
 ## Highlights
 
 - **Multi-tenancy**: every card belongs to one merchant; the tenant always comes from the JWT or API key, never from client input. Cross-tenant lookups return `404`, so existence is never leaked.
@@ -79,7 +102,13 @@ Never push directly to `main`. PRs into `develop` or `main` require tests passin
 
 ## Dev data (seeding and reset)
 
-A fresh dev database only contains the admin created by the migrations. To load a full demo dataset, or to wipe everything and get back to it at any time:
+Two separate sources of data, not to be confused:
+
+- **`admin@finovago.com`** comes from a Flyway migration (`V4__insert_admin_user.sql`). Migrations run in every environment, so this account exists everywhere, including staging and production, on a fresh database.
+- **`client@finovago.com`**, owner of the "Finovago Demo Merchant", was created by hand (not by the dev seed job) so there'd be a working demo login on staging and production too - it exists in every environment.
+- Everything else below - the demo merchant's employees and cards, and the other four merchants - comes from the **dev seed job**, gated behind the `dev & seed` Spring profiles (see `devseed` package). It only runs when someone explicitly triggers it with the script below, never automatically on startup or deploy, and the script itself refuses to target anything but a local database (see "Good to know"). This part of the dataset is local-dev-only.
+
+To load the full demo dataset locally, or to wipe everything and get back to it at any time:
 
 ```powershell
 .\scripts\reset-dev.ps1
@@ -101,11 +130,7 @@ Every merchant has cards in each state (active, high balance, expiring soon, dea
 
 **Accounts**
 
-| Email | Password | Role |
-|---|---|---|
-| admin@finovago.com | admin123 | ADMIN |
-| client@finovago.com | client123 | MERCHANT (owner of the demo merchant) |
-| every other seeded account, e.g. owner@librairie-du-coin.example.com | Passw0rd! | MERCHANT |
+`client@finovago.com` / `client123` (see [Try it live](#try-it-live) above) also owns this seeded demo merchant locally. Every other seeded account (~10 in total: the demo merchant's employees, and an owner + employees for each of the other 4 merchants) uses the password `Passw0rd!`, e.g. `owner@librairie-du-coin.example.com` - local-dev-only, like the rest of this dataset.
 
 The demo merchant's API key is printed in the job's output (`API key for Finovago Demo Merchant (dev only)`). The full list of accounts and cards lives in [`SeedCatalog`](src/main/java/com/finovago/p2p/devseed/SeedCatalog.java).
 
