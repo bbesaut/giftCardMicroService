@@ -3,6 +3,8 @@
 [![CI](https://github.com/bbesaut/giftCardMicroService/actions/workflows/ci.yml/badge.svg)](https://github.com/bbesaut/giftCardMicroService/actions/workflows/ci.yml)
 [![Coverage report](https://img.shields.io/badge/coverage-report-blue)](https://bbesaut.github.io/giftCardMicroService/coverage/)
 [![Schema](https://img.shields.io/badge/db-schema-blue)](https://bbesaut.github.io/giftCardMicroService/schema/)
+[![Swagger - staging](https://img.shields.io/badge/swagger-staging-85EA2D)](https://giftcardmicroservice-staging.onrender.com/swagger-ui.html)
+[![Swagger - production](https://img.shields.io/badge/swagger-production-85EA2D)](https://giftcard-microservice.onrender.com/swagger-ui.html)
 
 Multi-tenant REST API for issuing, redeeming, holding and refunding gift cards. Each merchant gets its own isolated space, its own team of users and an API key for backend-to-backend integration.
 
@@ -23,7 +25,7 @@ Both run on Render's free tier, which spins down after a period of inactivity - 
 
 ### Try it live
 
-No local setup needed - log into the staging or production front-end above, or call the API directly via its Swagger UI ([staging](https://giftcardmicroservice-staging.onrender.com/swagger-ui.html) / [production](https://giftcard-microservice.onrender.com/swagger-ui.html)):
+No local setup needed - log into the front-end ([staging](https://giftcardfrontend-staging.onrender.com/) / [production](https://giftcardfrontend.onrender.com/)), or call the API directly via its Swagger UI ([staging](https://giftcardmicroservice-staging.onrender.com/swagger-ui.html) / [production](https://giftcard-microservice.onrender.com/swagger-ui.html)):
 
 | Email | Password | Role |
 |---|---|---|
