@@ -122,9 +122,10 @@ Every merchant has cards in each state (active, high balance, expiring soon, dea
 
 | Email | Password | Role |
 |---|---|---|
-| admin@finovago.com | admin123 | ADMIN - exists in every environment, including staging and production |
 | client@finovago.com | client123 | MERCHANT (owner of the demo merchant) - exists in every environment, including staging and production |
 | every other seeded account (~10 in total: the demo merchant's employees, and an owner + employees for each of the other 4 merchants), e.g. owner@librairie-du-coin.example.com | Passw0rd! | MERCHANT - seeded, dev-only |
+
+An `admin@finovago.com` ADMIN account also exists in every environment, including staging and production - its credentials aren't published here; ask the maintainer for them if you need admin-side testing.
 
 The demo merchant's API key is printed in the job's output (`API key for Finovago Demo Merchant (dev only)`). The full list of accounts and cards lives in [`SeedCatalog`](src/main/java/com/finovago/p2p/devseed/SeedCatalog.java).
 
