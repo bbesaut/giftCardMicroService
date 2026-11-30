@@ -95,7 +95,8 @@ Never push directly to `main`. PRs into `develop` or `main` require tests passin
 Two separate sources of data, not to be confused:
 
 - **`admin@finovago.com`** comes from a Flyway migration (`V4__insert_admin_user.sql`). Migrations run in every environment, so this account exists everywhere, including staging and production, on a fresh database.
-- Everything else below - the demo merchant, its owner `client@finovago.com`, its employees, and the other four merchants - comes from the **dev seed job**, gated behind the `dev & seed` Spring profiles (see `devseed` package). It only runs when someone explicitly triggers it with the script below, never automatically on startup or deploy, and the script itself refuses to target anything but a local database (see "Good to know"). So this dataset is local-dev-only: it is never created in production, and it's only in staging if someone seeded that database by hand outside the normal flow.
+- **`client@finovago.com`**, owner of the "Finovago Demo Merchant", was created by hand (not by the dev seed job) so there'd be a working demo login on staging and production too - it exists in every environment.
+- Everything else below - the demo merchant's employees and cards, and the other four merchants - comes from the **dev seed job**, gated behind the `dev & seed` Spring profiles (see `devseed` package). It only runs when someone explicitly triggers it with the script below, never automatically on startup or deploy, and the script itself refuses to target anything but a local database (see "Good to know"). This part of the dataset is local-dev-only.
 
 To load the full demo dataset locally, or to wipe everything and get back to it at any time:
 
@@ -121,8 +122,8 @@ Every merchant has cards in each state (active, high balance, expiring soon, dea
 
 | Email | Password | Role |
 |---|---|---|
-| admin@finovago.com | admin123 | ADMIN - from the migration, exists in every environment |
-| client@finovago.com | client123 | MERCHANT (owner of the demo merchant) - seeded, dev-only |
+| admin@finovago.com | admin123 | ADMIN - exists in every environment, including staging and production |
+| client@finovago.com | client123 | MERCHANT (owner of the demo merchant) - exists in every environment, including staging and production |
 | every other seeded account (~10 in total: the demo merchant's employees, and an owner + employees for each of the other 4 merchants), e.g. owner@librairie-du-coin.example.com | Passw0rd! | MERCHANT - seeded, dev-only |
 
 The demo merchant's API key is printed in the job's output (`API key for Finovago Demo Merchant (dev only)`). The full list of accounts and cards lives in [`SeedCatalog`](src/main/java/com/finovago/p2p/devseed/SeedCatalog.java).
