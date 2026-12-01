@@ -26,7 +26,8 @@ jobs:
       run: mvn clean test
 
   # Gate de merge : tourne sur la PR elle-même (feature->develop ou develop->main)
-  integration-tests:
+  # Fait unit + integration tests + calcul coverage + validation du gate 80%
+  verify:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
@@ -40,8 +41,8 @@ jobs:
         distribution: 'temurin'
         cache: 'maven'
 
-    - name: Run unit + integration tests
-      run: mvn test -P integration-tests
+    - name: Run unit + integration tests with coverage gate
+      run: mvn test -P verify
 
     - name: Publish coverage summary
       if: always()
