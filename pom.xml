@@ -236,9 +236,9 @@
             </build>
         </profile>
 
-        <!-- Integration tests with real PostgreSQL (requires Docker) -->
+        <!-- Full gate: unit + integration tests with real PostgreSQL, coverage check (requires Docker) -->
         <profile>
-            <id>integration-tests</id>
+            <id>verify</id>
             <build>
                 <plugins>
                     <plugin>
@@ -251,7 +251,7 @@
                             </includes>
                         </configuration>
                     </plugin>
-                    <!-- Coverage gate: only enforced when the integration-tests profile runs (CI merge gate),
+                    <!-- Coverage gate: only enforced when the verify profile runs (CI merge gate),
                          not on the fast unit-only feedback loop, since business logic exercised only by
                          integration tests would otherwise make every push fail. -->
                     <plugin>

@@ -25,7 +25,7 @@ jobs:
         cache: 'maven'
 
     - name: Full build + unit and integration tests
-      run: mvn clean install -P integration-tests
+      run: mvn clean install -P verify
 
     - name: List outdated dependencies
       run: mvn versions:display-dependency-updates

@@ -19,7 +19,7 @@ jobs:
           cache: 'maven'
 
       - name: Run unit + integration tests (generates the JaCoCo report)
-        run: mvn test -P integration-tests
+        run: mvn test -P verify
 
       - name: Publish coverage report to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4

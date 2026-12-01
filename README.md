@@ -69,7 +69,7 @@ The API starts on `https://localhost:8080`, Swagger UI at `/swagger-ui.html`. To
 
 ```bash
 ./mvnw test                       # unit tests, Mockito only, no DB, no Docker
-./mvnw test -P integration-tests  # full suite against a real PostgreSQL via Testcontainers
+./mvnw test -P verify              # full suite + coverage gate, against a real PostgreSQL via Testcontainers
 ```
 
 - Unit tests are fast and need nothing; integration tests run the real Flyway migrations on PostgreSQL 17 and exercise the API end to end (real SMTP capture with MailHog for the email flows).
