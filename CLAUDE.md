@@ -16,7 +16,7 @@ mvn clean install                    # Full build with tests
 mvn spring-boot:run "-Dspring-boot.run.arguments=--spring.profiles.active=dev"  # Dev mode (served over HTTPS, see Dev HTTPS)
 .\scripts\reset-dev.ps1              # Wipe the dev DB and reload the demo dataset (see Dev data seeding)
 mvn test                             # Run unit tests (Mockito-based, no DB, no Docker)
-mvn test -P integration-tests        # Run all tests with real PostgreSQL 17 via Testcontainers (requires Docker)
+mvn test -P verify                   # Run all tests + coverage gate, with real PostgreSQL 17 via Testcontainers (requires Docker)
 ```
 
 ### Dev HTTPS
@@ -36,10 +36,11 @@ Two Maven profiles for different workflows:
 - Best for: Local TDD, quick feedback loops
 - No Docker required
 
-**Integration Tests** - `mvn test -P integration-tests`
-- 253 integration tests with real PostgreSQL 17
+**Verify (unit + integration + coverage gate)** - `mvn test -P verify`
+- 303 unit tests + 253 integration tests with real PostgreSQL 17
 - Validates Flyway migrations
 - Matches production database (Neon PostgreSQL 18.4)
+- Runs the JaCoCo coverage gate (see "Code Coverage" below)
 - Requires: Docker installed and running
 - Best for: CI/CD pipelines, pre-deployment verification
 
@@ -51,7 +52,7 @@ An up-to-date ER diagram is generated automatically by `.github/workflows/schema
 **One-time setup required**: enable GitHub Pages for this repo (Settings → Pages → source: `gh-pages` branch) — the workflow creates/updates that branch but Pages must be turned on manually once.
 
 ## 📊 Code Coverage
-`mvn test -P integration-tests` generates a JaCoCo line/branch coverage report at `target/site/jacoco/index.html` (requires Docker). `jacoco:check` fails the build if `com.finovago.p2p.service` (the business logic) drops below 80% line/branch coverage — scoped to the `integration-tests` profile only, so the fast unit-only feedback loop isn't penalized for logic that's only exercised by integration tests.
+`mvn test -P verify` generates a JaCoCo line/branch coverage report at `target/site/jacoco/index.html` (requires Docker). `jacoco:check` fails the build if `com.finovago.p2p.service` (the business logic) drops below 80% line/branch coverage — scoped to the `verify` profile only, so the fast unit-only feedback loop isn't penalized for logic that's only exercised by integration tests.
 
 Two ways to see it without running Maven yourself:
 - **Every PR**: `.github/workflows/ci.yml` posts a per-package coverage table to the job summary and uploads the full HTML report as a downloadable artifact.
@@ -76,7 +77,7 @@ Two ways to see it without running Maven yourself:
 - **Idempotency**: `POST /giftcards/redeem` and `POST /giftcards/reserve` require an `Idempotency-Key` header — any mutating endpoint without a natural uniqueness guard is a candidate (`create`/`register` are already covered by their own unique constraints; `capture`/`release` are idempotent by target state — a retry that already reached the requested terminal state (e.g. re-capturing an already-CAPTURED hold) replays the same 200 response; a retry hitting a *different* terminal state (e.g. capturing an already-RELEASED hold) is a genuine conflict and returns 409). `IdempotencyKeyService` is endpoint-agnostic business-logic-wise, but keys are scoped by `(merchant_id, endpoint, idempotency_key)` — not just `(merchant_id, idempotency_key)` — the same way Stripe/PayPal/AWS do it, so a client reusing the same key value on two different endpoints (e.g. `reserve` then `redeem`) can never have one silently replay the other's cached response even if their request-hash inputs happen to coincide (`request_hash` only needs to catch reuse *within* the same endpoint with a different payload). It claims the key in its own transaction (REQUIRES_NEW) before the business logic runs, so concurrent duplicates are caught by the DB unique constraint; a completed claim replays its cached response (serialized as JSON, endpoint-specific DTO type), a failed one is discarded so retries can proceed cleanly. `IdempotencyKeyCleanupScheduler` sweeps expired entries (see `app.idempotency.*` properties).
 - **Ledger partitioning**: `gift_card_ledger` is RANGE-partitioned by year on `created_at` (see `V21__partition_gift_card_ledger_by_date.sql`) — it's an append-only audit trail that grows forever, so partitioning keeps per-partition indexes/vacuum small and makes future retention (`DETACH PARTITION` + export + drop) a metadata-only operation instead of a slow `DELETE`. Yearly (not monthly) because the retention policy this supports is expressed in years and current queries don't filter by date range, so finer granularity would only add catalog/index overhead. Partitions are pre-created through 2029, plus a `gift_card_ledger_default` catch-all so an insert past that window degrades (lands in the catch-all) instead of failing.
   - **Automated from 2030 onward** (see `V24__automate_ledger_partition_maintenance.sql`): `pg_partman` creates new yearly partitions on a `pg_cron` schedule (`partman-maintenance-ledger`, daily at 03:00 UTC), so a yearly manual migration is no longer needed. Neon-only: `pg_cron` requires `cron.database_name` set to `neondb` via the Neon API (`PATCH /endpoints/{id}`, `pg_settings.cron.database_name`) followed by a compute restart — not doable via SQL, must be done once out-of-band per environment. `p2p_app` still has no DDL rights (V17); instead, a dedicated `partman_admin` role (created out-of-band, same reasoning as `p2p_app`) executes the cron job, but only through the `run_ledger_partition_maintenance()` `SECURITY DEFINER` wrapper function — attaching a partition requires table ownership, which Postgres has no lesser grant for, so `partman_admin` itself can do nothing beyond calling that one function.
-  - **Not exercised by tests**: `pg_cron`/`pg_partman` aren't bundled in the plain `postgres:17` image used by Testcontainers/`docker-compose`, so every step in V24 is guarded to no-op where the extensions aren't installed — this automation was validated by hand against a Neon branch, not by `mvn test -P integration-tests`.
+  - **Not exercised by tests**: `pg_cron`/`pg_partman` aren't bundled in the plain `postgres:17` image used by Testcontainers/`docker-compose`, so every step in V24 is guarded to no-op where the extensions aren't installed — this automation was validated by hand against a Neon branch, not by `mvn test -P verify`.
   - `LedgerPartitionMonitorScheduler` runs weekly and only reads: it's now a safety net for the automation above (catches the `pg_cron` job silently failing) rather than the primary signal — it warns once less than a year of partitions remain, and errors if the catch-all partition ever receives a row (see `app.ledger.partition-monitor-interval-ms`). Actual archival/detachment of old partitions isn't implemented yet — this only lays the groundwork.
 
 ### Response Timing Header (X-Response-Time)
