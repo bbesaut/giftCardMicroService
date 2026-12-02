@@ -127,7 +127,7 @@ class DevActivitySeeder {
         private boolean usableAt(LocalDateTime at) {
 <span class="fc" id="L128">            LocalDate expiration = seeded.finalExpirationDate();</span>
 <span class="fc bfc" id="L129" title="All 2 branches covered.">            return active</span>
-<span class="pc bpc" id="L130" title="1 of 2 branches missed.">                    &amp;&amp; balance.compareTo(MIN_USABLE_BALANCE) &gt;= 0</span>
+<span class="fc bfc" id="L130" title="All 2 branches covered.">                    &amp;&amp; balance.compareTo(MIN_USABLE_BALANCE) &gt;= 0</span>
 <span class="fc bfc" id="L131" title="All 4 branches covered.">                    &amp;&amp; lastEntryAt.isBefore(at)</span>
 <span class="fc bfc" id="L132" title="All 2 branches covered.">                    &amp;&amp; (expiration == null || at.toLocalDate().isBefore(expiration));</span>
         }
@@ -254,8 +254,8 @@ class DevActivitySeeder {
 
         private void holdThenCapture(LocalDateTime at) {
 <span class="fc" id="L256">            TrackedCard card = pickUsableCard(at);</span>
-<span class="pc bpc" id="L257" title="1 of 2 branches missed.">            if (card == null) {</span>
-<span class="nc" id="L258">                return;</span>
+<span class="fc bfc" id="L257" title="All 2 branches covered.">            if (card == null) {</span>
+<span class="fc" id="L258">                return;</span>
             }
 <span class="fc" id="L260">            AuthenticatedUser actor = pickActor(false);</span>
 <span class="fc" id="L261">            BigDecimal amount = purchaseAmount(card);</span>
@@ -310,11 +310,11 @@ class DevActivitySeeder {
 
         private void refund(LocalDateTime at) {
 <span class="fc" id="L312">            List&lt;Refundable&gt; candidates = refundables.stream()</span>
-<span class="pc bpc" id="L313" title="1 of 6 branches missed.">                    .filter(r -&gt; r.remaining().signum() &gt; 0 &amp;&amp; r.at.isBefore(at.minusMinutes(30)) &amp;&amp; r.card.lastEntryAt.isBefore(at))</span>
+<span class="fc bfc" id="L313" title="All 6 branches covered.">                    .filter(r -&gt; r.remaining().signum() &gt; 0 &amp;&amp; r.at.isBefore(at.minusMinutes(30)) &amp;&amp; r.card.lastEntryAt.isBefore(at))</span>
 <span class="fc" id="L314">                    .toList();</span>
-<span class="fc bfc" id="L315" title="All 2 branches covered.">            if (candidates.isEmpty()) {</span>
-<span class="fc" id="L316">                redeem(at);</span>
-<span class="fc" id="L317">                return;</span>
+<span class="pc bpc" id="L315" title="1 of 2 branches missed.">            if (candidates.isEmpty()) {</span>
+<span class="nc" id="L316">                redeem(at);</span>
+<span class="nc" id="L317">                return;</span>
             }
 <span class="fc" id="L319">            Refundable target = candidates.get(random.nextInt(candidates.size()));</span>
 <span class="fc bfc" id="L320" title="All 2 branches covered.">            BigDecimal amount = random.nextInt(100) &lt; FULL_REFUND_PERCENT</span>
