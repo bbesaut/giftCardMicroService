@@ -8,7 +8,7 @@ name: Healthcheck Keepalive
 # keeps the 08:00-19:30 local window correct all year round.
 on:
   schedule:
-    - cron: '*/12 6-18 * * *' # every 12 min, 06:00-18:59 UTC (covers 08:00-19:30 Europe/Paris in both CET and CEST)
+    - cron: '3,15,27,39,51 6-18 * * *' # every 12 min offset from :00, 06:00-18:59 UTC (covers 08:00-19:30 Europe/Paris in both CET and CEST) - avoids the top-of-hour load spike GitHub warns about
   workflow_dispatch: {} # allows manual trigger from the Actions tab
 
 jobs:
