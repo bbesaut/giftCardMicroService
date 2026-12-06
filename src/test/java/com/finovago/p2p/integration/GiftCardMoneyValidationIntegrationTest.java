@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.finovago.p2p.AbstractIntegrationTest;
 import com.finovago.p2p.config.PostgresTestcontainerInitializer;
 import com.finovago.p2p.dto.AuthResponse;
+import com.finovago.p2p.dto.GiftCardResponse;
 import com.finovago.p2p.model.Merchant;
 import com.finovago.p2p.model.Role;
 import com.finovago.p2p.model.User;
@@ -92,12 +93,24 @@ class GiftCardMoneyValidationIntegrationTest extends AbstractIntegrationTest {
         return objectMapper.readValue(body, AuthResponse.class).accessToken();
     }
 
+    /** Creates a card via the public API and returns its system-generated code. */
+    private String createCard(String balance) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/giftcards/create")
+                        .header(AUTHORIZATION, "Bearer " + merchantToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"balance\":" + balance + ",\"active\":true}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        return objectMapper.readValue(result.getResponse().getContentAsString(), GiftCardResponse.class).giftCardCode();
+    }
+
     @Test
     void should_rejectCreate_when_balanceHasMoreThanTwoDecimalPlaces() throws Exception {
         mockMvc.perform(post("/api/v1/giftcards/create")
                         .header(AUTHORIZATION, "Bearer " + merchantToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"PRECISE-1\",\"balance\":99.999,\"active\":true}"))
+                        .content("{\"balance\":99.999,\"active\":true}"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -106,33 +119,25 @@ class GiftCardMoneyValidationIntegrationTest extends AbstractIntegrationTest {
         mockMvc.perform(post("/api/v1/giftcards/create")
                         .header(AUTHORIZATION, "Bearer " + merchantToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"PRECISE-2\",\"balance\":99.99,\"active\":true}"))
+                        .content("{\"balance\":99.99,\"active\":true}"))
                 .andExpect(status().isCreated());
     }
 
     @Test
     void should_rejectRedeem_when_amountHasMoreThanTwoDecimalPlaces() throws Exception {
-        mockMvc.perform(post("/api/v1/giftcards/create")
-                        .header(AUTHORIZATION, "Bearer " + merchantToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"PRECISE-3\",\"balance\":100.0,\"active\":true}"))
-                .andExpect(status().isCreated());
+        String code = createCard("100.0");
 
         mockMvc.perform(post("/api/v1/giftcards/redeem")
                         .header(AUTHORIZATION, "Bearer " + merchantToken)
                         .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"PRECISE-3\",\"amount\":10.001}"))
+                        .content("{\"giftCardCode\":\"" + code + "\",\"amount\":10.001}"))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
     void should_normalizeRedeemResponse_toTwoDecimalPlaces_regardlessOfInputScale() throws Exception {
-        mockMvc.perform(post("/api/v1/giftcards/create")
-                        .header(AUTHORIZATION, "Bearer " + merchantToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"PRECISE-4\",\"balance\":100,\"active\":true}"))
-                .andExpect(status().isCreated());
+        String code = createCard("100");
 
         // "amount":1 is a bare integer in the JSON - the response must still show "1.00", proving
         // the value actually deducted (not just echoed back at whatever scale the client sent).
@@ -140,7 +145,7 @@ class GiftCardMoneyValidationIntegrationTest extends AbstractIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + merchantToken)
                         .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"PRECISE-4\",\"amount\":1}"))
+                        .content("{\"giftCardCode\":\"" + code + "\",\"amount\":1}"))
                 .andExpect(request().asyncStarted())
                 .andReturn();
 

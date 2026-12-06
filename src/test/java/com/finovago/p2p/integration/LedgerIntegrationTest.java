@@ -75,7 +75,7 @@ class LedgerIntegrationTest extends AbstractIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     private Long merchantId;
-    private static final String CARD_CODE = "LEDGER-CARD";
+    private String cardCode;
 
     @BeforeEach
     void setUp() {
@@ -105,7 +105,11 @@ class LedgerIntegrationTest extends AbstractIntegrationTest {
     }
 
     private GiftCard reloadCard() {
-        return giftCardRepository.findByMerchantIdAndCardCode(merchantId, CARD_CODE).orElseThrow();
+        return giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow();
+    }
+
+    private void createCard(BigDecimal balance, LocalDate expirationDate) {
+        cardCode = giftCardService.createGiftCard(new GiftCardCreateRequest(balance, true, expirationDate)).giftCardCode();
     }
 
     private static void assertMoneyEquals(BigDecimal expected, BigDecimal actual) {
@@ -122,7 +126,7 @@ class LedgerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void createGiftCard_writesCreationLedgerEntry() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
+        createCard(BigDecimal.valueOf(100.0), LocalDate.now().plusYears(1));
 
         GiftCard card = reloadCard();
         List<LedgerEntry> entries = ledgerEntryRepository.findByGiftCardIdOrderByCreatedAtAsc(card.getId());
@@ -137,13 +141,13 @@ class LedgerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void fullLifecycle_createRedeemReserveCapture_ledgerReconstructsFinalBalance() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
+        createCard(BigDecimal.valueOf(100.0), LocalDate.now().plusYears(1));
 
         CompletableFuture<RedemptionResponse> redemption = giftCardService.redeemGiftCardAsync(
-                new RedemptionRequest(BigDecimal.valueOf(20.0), CARD_CODE), UUID.randomUUID().toString());
+                new RedemptionRequest(BigDecimal.valueOf(20.0), cardCode), UUID.randomUUID().toString());
         redemption.join();
 
-        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(30.0)), UUID.randomUUID().toString());
+        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(30.0)), UUID.randomUUID().toString());
         giftCardHoldService.capture(reserved.holdId());
 
         GiftCard card = reloadCard();
@@ -163,9 +167,9 @@ class LedgerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void placedThenReleasedHold_doesNotAffectReconstructedBalance() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
+        createCard(BigDecimal.valueOf(100.0), LocalDate.now().plusYears(1));
 
-        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
+        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
         giftCardHoldService.release(reserved.holdId());
 
         GiftCard card = reloadCard();
@@ -178,10 +182,10 @@ class LedgerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void failedRedemption_writesNoLedgerEntry() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().minusDays(1)));
+        createCard(BigDecimal.valueOf(100.0), LocalDate.now().minusDays(1));
 
         CompletableFuture<RedemptionResponse> redemption = giftCardService.redeemGiftCardAsync(
-                new RedemptionRequest(BigDecimal.valueOf(20.0), CARD_CODE), UUID.randomUUID().toString());
+                new RedemptionRequest(BigDecimal.valueOf(20.0), cardCode), UUID.randomUUID().toString());
 
         try {
             redemption.join();
@@ -201,13 +205,13 @@ class LedgerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void ledgerEntries_areScopedPerMerchant_notMixedAcrossTenants() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
+        createCard(BigDecimal.valueOf(100.0), LocalDate.now().plusYears(1));
 
         Merchant otherMerchant = merchantRepository.save(new Merchant("Other Merchant", "other@example.com"));
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(
                         new AuthenticatedUser("other@example.com", "MERCHANT", otherMerchant.getId(), null), null, List.of()));
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(200.0), true, LocalDate.now().plusYears(1)));
+        giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(200.0), true, LocalDate.now().plusYears(1)));
 
         List<LedgerEntry> allEntries = ledgerEntryRepository.findAll();
         assertEquals(2, allEntries.size());
@@ -218,7 +222,7 @@ class LedgerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void gift_card_ledger_isAppendOnly_updateIsRejectedByDatabase() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
+        createCard(BigDecimal.valueOf(100.0), LocalDate.now().plusYears(1));
         LedgerEntry entry = ledgerEntryRepository.save(
                 new LedgerEntry(reloadCard(), merchantId, LedgerEntryType.CREATION,
                         BigDecimal.valueOf(100.0), BigDecimal.valueOf(100.0), null));
@@ -229,7 +233,7 @@ class LedgerIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void gift_card_ledger_isAppendOnly_deleteIsRejectedByDatabase() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
+        createCard(BigDecimal.valueOf(100.0), LocalDate.now().plusYears(1));
         LedgerEntry entry = ledgerEntryRepository.save(
                 new LedgerEntry(reloadCard(), merchantId, LedgerEntryType.CREATION,
                         BigDecimal.valueOf(100.0), BigDecimal.valueOf(100.0), null));
