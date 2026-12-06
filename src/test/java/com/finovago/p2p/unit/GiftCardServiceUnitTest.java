@@ -234,6 +234,7 @@ class GiftCardServiceUnitTest
         var response = giftCardService.createGiftCard(new GiftCardCreateRequest(cardCode, BigDecimal.valueOf(100.0), true, null));
 
         assertEquals(expectedDate, response.expirationDate());
+        assertEquals(savedCard.getCreatedAt(), response.createdAt());
         verify(ledgerService).record(eq(savedCard), eq(MERCHANT_ID), eq(LedgerEntryType.CREATION), eq(BigDecimal.valueOf(100.0)), eq(BigDecimal.valueOf(100.0)), eq(null), eq(null), eq(false));
     }
 
@@ -270,6 +271,7 @@ class GiftCardServiceUnitTest
         assertMoneyEquals(BigDecimal.valueOf(150.0), response.balance());
         assertEquals(true, response.active());
         assertEquals(expirationDate, response.expirationDate());
+        assertEquals(giftCard.getCreatedAt(), response.createdAt());
     }
 
     @Test
@@ -355,10 +357,11 @@ class GiftCardServiceUnitTest
                 .thenReturn(repositoryPage);
 
         PagedResponse<GiftCardResponse> response = giftCardService.getMyGiftCards(
-                null, null, 1, 2, GiftCardSortField.CARD_CODE, Sort.Direction.ASC);
+                null, null, null, null, 1, 2, GiftCardSortField.CARD_CODE, Sort.Direction.ASC);
 
         assertEquals(2, response.content().size());
         assertEquals("GC-A", response.content().get(0).giftCardCode());
+        assertEquals(cardA.getCreatedAt(), response.content().get(0).createdAt());
         assertEquals(MERCHANT_ID, response.content().get(0).merchantId());
         assertEquals(1, response.page());
         assertEquals(2, response.size());
@@ -372,7 +375,7 @@ class GiftCardServiceUnitTest
                 .thenReturn(new PageImpl<>(List.of()));
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
 
-        giftCardService.getMyGiftCards(true, "GC", 3, 10, GiftCardSortField.BALANCE, Sort.Direction.DESC);
+        giftCardService.getMyGiftCards(true, "GC", null, null, 3, 10, GiftCardSortField.BALANCE, Sort.Direction.DESC);
 
         verify(giftCardRepository).findAll(ArgumentMatchers.<Specification<GiftCard>>any(), pageableCaptor.capture());
         Pageable pageable = pageableCaptor.getValue();
@@ -397,7 +400,7 @@ class GiftCardServiceUnitTest
                 .thenReturn(repositoryPage);
 
         PagedResponse<GiftCardResponse> response = giftCardService.getGiftCardsForMerchant(
-                otherMerchantId, null, null, 0, 20, GiftCardSortField.CARD_CODE, Sort.Direction.ASC);
+                otherMerchantId, null, null, null, null, 0, 20, GiftCardSortField.CARD_CODE, Sort.Direction.ASC);
 
         assertEquals(1, response.content().size());
         assertEquals("GC-OTHER", response.content().get(0).giftCardCode());
@@ -411,7 +414,7 @@ class GiftCardServiceUnitTest
         when(merchantRepository.existsById(unknownMerchantId)).thenReturn(false);
 
         assertThrows(MerchantNotFoundException.class, () -> giftCardService.getGiftCardsForMerchant(
-                unknownMerchantId, null, null, 0, 20, GiftCardSortField.CARD_CODE, Sort.Direction.ASC));
+                unknownMerchantId, null, null, null, null, 0, 20, GiftCardSortField.CARD_CODE, Sort.Direction.ASC));
         verify(giftCardRepository, never()).findAll(ArgumentMatchers.<Specification<GiftCard>>any(), any(Pageable.class));
     }
 

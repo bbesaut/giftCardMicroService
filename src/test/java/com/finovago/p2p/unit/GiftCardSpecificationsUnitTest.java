@@ -1,12 +1,19 @@
 package com.finovago.p2p.unit;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -91,5 +98,47 @@ class GiftCardSpecificationsUnitTest {
         Predicate result = GiftCardSpecifications.codeContains("GC").toPredicate(root, query, cb);
 
         assertSame(expected, result);
+    }
+
+    @Test
+    void createdAfter_addsNoConstraint_whenNotProvided() {
+        assertNull(GiftCardSpecifications.createdAfter(null).toPredicate(root, query, cb));
+    }
+
+    @Test
+    void createdAfter_buildsGreaterThanOrEqualPredicate_onStartOfDayUtc_whenProvided() {
+        LocalDate date = LocalDate.of(2025, 6, 15);
+        Path<Object> createdAtPath = mock(Path.class);
+        Predicate expected = mock(Predicate.class);
+        ArgumentCaptor<Instant> instantCaptor = ArgumentCaptor.forClass(Instant.class);
+
+        when(root.<Object>get("createdAt")).thenReturn(createdAtPath);
+        when(cb.greaterThanOrEqualTo(any(), instantCaptor.capture())).thenReturn(expected);
+
+        Predicate result = GiftCardSpecifications.createdAfter(date).toPredicate(root, query, cb);
+
+        assertSame(expected, result);
+        assertEquals(date.atStartOfDay(ZoneOffset.UTC).toInstant(), instantCaptor.getValue());
+    }
+
+    @Test
+    void createdBefore_addsNoConstraint_whenNotProvided() {
+        assertNull(GiftCardSpecifications.createdBefore(null).toPredicate(root, query, cb));
+    }
+
+    @Test
+    void createdBefore_buildsLessThanPredicate_onStartOfNextDayUtc_whenProvided() {
+        LocalDate date = LocalDate.of(2025, 6, 15);
+        Path<Object> createdAtPath = mock(Path.class);
+        Predicate expected = mock(Predicate.class);
+        ArgumentCaptor<Instant> instantCaptor = ArgumentCaptor.forClass(Instant.class);
+
+        when(root.<Object>get("createdAt")).thenReturn(createdAtPath);
+        when(cb.lessThan(any(), instantCaptor.capture())).thenReturn(expected);
+
+        Predicate result = GiftCardSpecifications.createdBefore(date).toPredicate(root, query, cb);
+
+        assertSame(expected, result);
+        assertEquals(date.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(), instantCaptor.getValue());
     }
 }

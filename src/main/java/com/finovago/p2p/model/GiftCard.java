@@ -1,6 +1,7 @@
 package com.finovago.p2p.model;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 
 import jakarta.annotation.Nullable;
@@ -34,6 +35,8 @@ public class GiftCard
     private BigDecimal balance;
     private boolean active;
     private LocalDate expirationDate;
+    @Column(nullable = false)
+    private Instant createdAt;
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "merchant_id", nullable = false)
@@ -45,6 +48,7 @@ public class GiftCard
         this.balance = balance;
         this.active = active;
         this.expirationDate = expirationDate != null ? expirationDate : LocalDate.now().plusYears(2);
+        this.createdAt = Instant.now();
     }
 
     public void ensureUsable() {
