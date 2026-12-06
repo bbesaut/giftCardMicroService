@@ -7,7 +7,6 @@ import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +18,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import com.finovago.p2p.AbstractIntegrationTest;
 import com.finovago.p2p.config.PostgresTestcontainerInitializer;
 import com.finovago.p2p.dto.GiftCardCreateRequest;
+import com.finovago.p2p.dto.GiftCardResponse;
 import com.finovago.p2p.dto.RedemptionRequest;
 import com.finovago.p2p.dto.RedemptionResponse;
 import com.finovago.p2p.exception.ExpiredGiftCardException;
@@ -98,16 +98,18 @@ class GiftCardServiceIntegrationTest extends AbstractIntegrationTest
     @Test
     void should_create_gift_card_successfully()
     {
-        String giftCardCode = "TEST123";
         BigDecimal balance = BigDecimal.valueOf(100.0);
         boolean active = true;
         LocalDate expirationDate = LocalDate.now().plusYears(1);
 
-        GiftCardCreateRequest request = new GiftCardCreateRequest(giftCardCode, balance, active, expirationDate);
+        GiftCardCreateRequest request = new GiftCardCreateRequest(balance, active, expirationDate);
 
-        giftCardService.createGiftCard(request);
+        GiftCardResponse created = giftCardService.createGiftCard(request);
 
-        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, giftCardCode).orElseThrow();
+        // "Test Merchant" -> letters only "TestMerchant" -> first 6 uppercased.
+        assertTrue(created.giftCardCode().startsWith("TESTME-"), () -> "unexpected code: " + created.giftCardCode());
+
+        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, created.giftCardCode()).orElseThrow();
         List<LedgerEntry> entries = ledgerEntryRepository.findByGiftCardIdOrderByCreatedAtAsc(giftCard.getId());
         assertEquals(1, entries.size());
         assertEquals(userId, entries.get(0).getActorUserId());
@@ -116,13 +118,12 @@ class GiftCardServiceIntegrationTest extends AbstractIntegrationTest
     @Test
     void should_disable_gift_card_after_full_redeem()
     {
-        String giftCardCode = "TEST789";
         BigDecimal balance = BigDecimal.valueOf(30.0);
         boolean active = true;
         LocalDate expirationDate = LocalDate.now().plusYears(1);
 
-        GiftCardCreateRequest createRequest = new GiftCardCreateRequest(giftCardCode, balance, active, expirationDate);
-        giftCardService.createGiftCard(createRequest);
+        GiftCardCreateRequest createRequest = new GiftCardCreateRequest(balance, active, expirationDate);
+        String giftCardCode = giftCardService.createGiftCard(createRequest).giftCardCode();
 
         BigDecimal amountToRedeem = BigDecimal.valueOf(30.0);
         RedemptionRequest redemptionRequest = new RedemptionRequest(amountToRedeem, giftCardCode);
@@ -136,48 +137,35 @@ class GiftCardServiceIntegrationTest extends AbstractIntegrationTest
     }
 
     @Test
-    void should_throw_exception_when_creating_duplicate_gift_card_code() {
-        String duplicateCode = "DUPLICATE_CODE";
+    void should_allow_same_merchant_name_prefix_for_different_merchants() {
         LocalDate expirationDate = LocalDate.now().plusYears(1);
 
-        GiftCardCreateRequest createRequest = new GiftCardCreateRequest(duplicateCode, BigDecimal.valueOf(100.0), true, expirationDate);
-        giftCardService.createGiftCard(createRequest);
-
-        assertThrows(IllegalArgumentException.class, () -> {
-            GiftCardCreateRequest duplicateRequest = new GiftCardCreateRequest(duplicateCode, BigDecimal.valueOf(50.0), true, expirationDate);
-            giftCardService.createGiftCard(duplicateRequest);
-        });
-    }
-
-    @Test
-    void should_allow_same_card_code_for_different_merchants() {
-        String sharedCode = "SHARED_CODE";
-        LocalDate expirationDate = LocalDate.now().plusYears(1);
-
-        giftCardService.createGiftCard(new GiftCardCreateRequest(sharedCode, BigDecimal.valueOf(100.0), true, expirationDate));
-
-        Merchant otherMerchant = merchantRepository.save(new Merchant("Other Merchant", "other@example.com"));
+        // Same name as the default "Test Merchant" set up in setUp(), so both merchants share the
+        // same generated 6-letter prefix - proves per-merchant uniqueness isn't broken by that.
+        Merchant otherMerchant = merchantRepository.save(new Merchant("Test Merchant", "other@example.com"));
         Long otherUserId = userRepository.save(TestUsers.verified("other@example.com", "hashed", Role.MERCHANT, otherMerchant)).getId();
+
+        String codeA = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(100.0), true, expirationDate)).giftCardCode();
+
         AuthenticatedUser otherUser = new AuthenticatedUser("other@example.com", "MERCHANT", otherMerchant.getId(), otherUserId);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(otherUser, null, List.of()));
 
-        giftCardService.createGiftCard(new GiftCardCreateRequest(sharedCode, BigDecimal.valueOf(200.0), true, expirationDate));
+        String codeB = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(200.0), true, expirationDate)).giftCardCode();
 
-        assertTrue(giftCardRepository.findByMerchantIdAndCardCode(merchantId, sharedCode).isPresent());
-        assertTrue(giftCardRepository.findByMerchantIdAndCardCode(otherMerchant.getId(), sharedCode).isPresent());
+        assertTrue(giftCardRepository.findByMerchantIdAndCardCode(merchantId, codeA).isPresent());
+        assertTrue(giftCardRepository.findByMerchantIdAndCardCode(otherMerchant.getId(), codeB).isPresent());
     }
 
     @Test
     void should_reduce_the_original_balance_when_redeeming()
     {
-        String giftCardCode = "TEST456";
         BigDecimal balance = BigDecimal.valueOf(50.0);
         boolean active = true;
         LocalDate expirationDate = LocalDate.now().plusYears(1);
 
-        GiftCardCreateRequest createRequest = new GiftCardCreateRequest(giftCardCode, balance, active, expirationDate);
-        giftCardService.createGiftCard(createRequest);
+        GiftCardCreateRequest createRequest = new GiftCardCreateRequest(balance, active, expirationDate);
+        String giftCardCode = giftCardService.createGiftCard(createRequest).giftCardCode();
 
         BigDecimal amountToRedeem = BigDecimal.valueOf(100.0);
         RedemptionRequest request = new RedemptionRequest(amountToRedeem, giftCardCode);
@@ -191,13 +179,12 @@ class GiftCardServiceIntegrationTest extends AbstractIntegrationTest
 
     @Test
     void should_throw_exception_when_redeeming_expired_gift_card() {
-        String expiredCardCode = "EXPIRED_CARD";
         BigDecimal balance = BigDecimal.valueOf(100.0);
         boolean active = true;
         LocalDate expirationDate = LocalDate.now().minusDays(1);
 
-        GiftCardCreateRequest createRequest = new GiftCardCreateRequest(expiredCardCode, balance, active, expirationDate);
-        giftCardService.createGiftCard(createRequest);
+        GiftCardCreateRequest createRequest = new GiftCardCreateRequest(balance, active, expirationDate);
+        String expiredCardCode = giftCardService.createGiftCard(createRequest).giftCardCode();
 
         BigDecimal amountToRedeem = BigDecimal.valueOf(50.0);
         RedemptionRequest request = new RedemptionRequest(amountToRedeem, expiredCardCode);
@@ -216,12 +203,11 @@ class GiftCardServiceIntegrationTest extends AbstractIntegrationTest
 
     @Test
     void should_set_default_expiration_date_when_not_provided() {
-        String cardCode = "DEFAULT_EXPIRATION";
         BigDecimal balance = BigDecimal.valueOf(100.0);
         boolean active = true;
 
-        GiftCardCreateRequest createRequest = new GiftCardCreateRequest(cardCode, balance, active, null);
-        giftCardService.createGiftCard(createRequest);
+        GiftCardCreateRequest createRequest = new GiftCardCreateRequest(balance, active, null);
+        String cardCode = giftCardService.createGiftCard(createRequest).giftCardCode();
 
         var savedCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow();
         LocalDate expectedExpiration = LocalDate.now().plusYears(2);

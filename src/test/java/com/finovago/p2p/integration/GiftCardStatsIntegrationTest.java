@@ -22,6 +22,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.finovago.p2p.AbstractIntegrationTest;
 import com.finovago.p2p.config.PostgresTestcontainerInitializer;
 import com.finovago.p2p.dto.AuthResponse;
+import com.finovago.p2p.dto.GiftCardResponse;
 import com.finovago.p2p.dto.HoldResponse;
 import com.finovago.p2p.model.Merchant;
 import com.finovago.p2p.model.Role;
@@ -105,12 +106,16 @@ class GiftCardStatsIntegrationTest extends AbstractIntegrationTest {
         return objectMapper.readValue(body, AuthResponse.class).accessToken();
     }
 
-    private void createCard(String token, String code, double balance, boolean active) throws Exception {
-        mockMvc.perform(post("/api/v1/giftcards/create")
+    /** Creates a card via the public API and returns its system-generated code. */
+    private String createCard(String token, double balance, boolean active) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/giftcards/create")
                         .header(AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"" + code + "\",\"balance\":" + balance + ",\"active\":" + active + "}"))
-                .andExpect(status().isCreated());
+                        .content("{\"balance\":" + balance + ",\"active\":" + active + "}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        return objectMapper.readValue(result.getResponse().getContentAsString(), GiftCardResponse.class).giftCardCode();
     }
 
     private void redeem(String token, String code, double amount) throws Exception {
@@ -143,9 +148,9 @@ class GiftCardStatsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_returnActiveBalanceAndCardCounts_scopedToCallerMerchant() throws Exception {
-        createCard(merchantAToken, "STATS-A1", 100.0, true);
-        createCard(merchantAToken, "STATS-A2", 50.0, true);
-        createCard(merchantAToken, "STATS-A3", 30.0, false);
+        createCard(merchantAToken, 100.0, true);
+        createCard(merchantAToken, 50.0, true);
+        createCard(merchantAToken, 30.0, false);
 
         mockMvc.perform(get("/api/v1/giftcards/stats")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken)
@@ -158,9 +163,9 @@ class GiftCardStatsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_aggregateDirectRedemptionAndCapturedHold_intoTodaysStats() throws Exception {
-        createCard(merchantAToken, "STATS-B1", 200.0, true);
-        redeem(merchantAToken, "STATS-B1", 30.0);
-        reserveAndCapture(merchantAToken, "STATS-B1", 20.0);
+        String code = createCard(merchantAToken, 200.0, true);
+        redeem(merchantAToken, code, 30.0);
+        reserveAndCapture(merchantAToken, code, 20.0);
 
         mockMvc.perform(get("/api/v1/giftcards/stats")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken)
@@ -175,7 +180,7 @@ class GiftCardStatsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_zeroFillDaysWithNoActivity_overTheRequestedWindow() throws Exception {
-        createCard(merchantAToken, "STATS-C1", 100.0, true);
+        createCard(merchantAToken, 100.0, true);
 
         mockMvc.perform(get("/api/v1/giftcards/stats")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken)
@@ -191,8 +196,8 @@ class GiftCardStatsIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_notLeakOtherMerchantsActivity_intoCallersStats() throws Exception {
-        createCard(merchantAToken, "STATS-D1", 100.0, true);
-        redeem(merchantAToken, "STATS-D1", 10.0);
+        String code = createCard(merchantAToken, 100.0, true);
+        redeem(merchantAToken, code, 10.0);
 
         mockMvc.perform(get("/api/v1/giftcards/stats")
                         .header(AUTHORIZATION, "Bearer " + merchantBToken)

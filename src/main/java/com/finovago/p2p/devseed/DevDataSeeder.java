@@ -146,7 +146,7 @@ class DevDataSeeder {
                 case HIGH_BALANCE -> today.plusDays(between(random, 180, 720));
                 default -> today.plusDays(between(random, 60, 720));
             };
-            giftCardService.createGiftCard(new GiftCardCreateRequest(code, balance, true, expiration));
+            giftCardService.createSeededGiftCard(code, new GiftCardCreateRequest(balance, true, expiration));
 
             // Recent expiry (at most 30 days back) so it always falls after the card's own creation date.
             LocalDate finalExpiration = kind == CardKind.EXPIRED ? today.minusDays(between(random, 1, 30)) : null;

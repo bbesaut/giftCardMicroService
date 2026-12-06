@@ -45,6 +45,7 @@ public class GiftCardService {
     private final CurrentUserContext currentUserContext;
     private final IdempotencyKeyService idempotencyKeyService;
     private final LedgerService ledgerService;
+    private final GiftCardCodeGenerator giftCardCodeGenerator;
     private final Executor taskExecutor;
     private static final Logger log = LoggerFactory.getLogger(GiftCardService.class);
 
@@ -54,12 +55,14 @@ public class GiftCardService {
             CurrentUserContext currentUserContext,
             IdempotencyKeyService idempotencyKeyService,
             LedgerService ledgerService,
+            GiftCardCodeGenerator giftCardCodeGenerator,
             @Qualifier("taskExecutor") Executor taskExecutor) {
         this.giftCardRepository = giftCardRepository;
         this.merchantRepository = merchantRepository;
         this.currentUserContext = currentUserContext;
         this.idempotencyKeyService = idempotencyKeyService;
         this.ledgerService = ledgerService;
+        this.giftCardCodeGenerator = giftCardCodeGenerator;
         this.taskExecutor = taskExecutor;
     }
 
@@ -153,25 +156,39 @@ public class GiftCardService {
     public GiftCardResponse createGiftCard(GiftCardCreateRequest request) {
         Long merchantId = currentUserContext.currentMerchantId();
 
-        Optional<GiftCard> existingCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, request.giftCardCode());
-        if (existingCard.isPresent()) {
-            throw new IllegalArgumentException("Gift card with this code already exists");
-        }
-
-        log.debug("Database command issued: Instantiating new entity record for code: {}", request.giftCardCode());
-
         // merchantId is trusted (derived from the authenticated principal, never from the request body).
         // getReferenceById avoids an extra round-trip to load the full Merchant just to set the FK.
         Merchant merchant = merchantRepository.getReferenceById(merchantId);
 
+        String cardCode = giftCardCodeGenerator.generateUniqueCode(merchant);
+
+        return persistNewGiftCard(merchantId, merchant, cardCode, request);
+    }
+
+    /**
+     * Seed-only variant for deterministic demo/test codes (DevDataSeeder): skips the generator so
+     * repeated seed runs produce the same codes. Never reachable from the controller - the public
+     * API always goes through createGiftCard above.
+     */
+    @Transactional
+    public GiftCardResponse createSeededGiftCard(String cardCode, GiftCardCreateRequest request) {
+        Long merchantId = currentUserContext.currentMerchantId();
+        Merchant merchant = merchantRepository.getReferenceById(merchantId);
+
+        return persistNewGiftCard(merchantId, merchant, cardCode, request);
+    }
+
+    private GiftCardResponse persistNewGiftCard(Long merchantId, Merchant merchant, String cardCode, GiftCardCreateRequest request) {
+        log.debug("Database command issued: Instantiating new entity record for code: {}", cardCode);
+
         // See executeRedemptionSync for why this is a plain setScale, not a rounding decision.
         BigDecimal balance = request.balance().setScale(2, RoundingMode.HALF_UP);
-        GiftCard giftCard = new GiftCard(merchant, request.giftCardCode(), balance, request.active(), request.expirationDate());
+        GiftCard giftCard = new GiftCard(merchant, cardCode, balance, request.active(), request.expirationDate());
         GiftCard savedCard = giftCardRepository.save(giftCard);
 
         ledgerService.record(savedCard, merchantId, LedgerEntryType.CREATION, savedCard.getBalance(), savedCard.getBalance(), null, currentUserContext.currentUserIdOrNull(), currentUserContext.isApiKeyAuthenticated());
 
-        log.info("Administrative Event: Gift card [{}] successfully registered into database vault.", request.giftCardCode());
+        log.info("Administrative Event: Gift card [{}] successfully registered into database vault.", cardCode);
 
         return new GiftCardResponse(savedCard.getCardCode(), savedCard.getBalance(), savedCard.isActive(), savedCard.getCreatedAt(), savedCard.getExpirationDate(), merchantId);
     }

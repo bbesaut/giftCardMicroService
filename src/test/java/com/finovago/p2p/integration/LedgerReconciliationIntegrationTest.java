@@ -56,7 +56,6 @@ class LedgerReconciliationIntegrationTest extends AbstractIntegrationTest {
     private GiftCardService giftCardService;
 
     private Long merchantId;
-    private static final String CARD_CODE = "RECON-CARD";
 
     @BeforeEach
     void setUp() {
@@ -83,16 +82,16 @@ class LedgerReconciliationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void findBalanceDiscrepancies_consistentCard_returnsNothing() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
+        giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
 
         assertTrue(ledgerEntryRepository.findBalanceDiscrepancies().isEmpty());
     }
 
     @Test
     void findBalanceDiscrepancies_driftedCard_isDetected() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
+        String cardCode = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1))).giftCardCode();
 
-        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, CARD_CODE).orElseThrow();
+        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow();
         // Simulates a bug/manual edit that moves gift_card.balance without a matching ledger entry.
         card.deductBalance(BigDecimal.valueOf(15.0));
         giftCardRepository.save(card);
@@ -102,7 +101,7 @@ class LedgerReconciliationIntegrationTest extends AbstractIntegrationTest {
         assertEquals(1, discrepancies.size());
         LedgerDiscrepancy discrepancy = discrepancies.get(0);
         assertEquals(card.getId(), discrepancy.getGiftCardId());
-        assertEquals(CARD_CODE, discrepancy.getCardCode());
+        assertEquals(cardCode, discrepancy.getCardCode());
         assertEquals(merchantId, discrepancy.getMerchantId());
         assertEquals(0, BigDecimal.valueOf(85.0).compareTo(discrepancy.getActualBalance()));
         assertEquals(0, BigDecimal.valueOf(100.0).compareTo(discrepancy.getTheoreticalBalance()));
