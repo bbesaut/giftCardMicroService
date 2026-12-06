@@ -172,7 +172,7 @@ public class GiftCardService {
 
         log.info("Administrative Event: Gift card [{}] successfully registered into database vault.", request.giftCardCode());
 
-        return new GiftCardResponse(savedCard.getCardCode(), savedCard.getBalance(), savedCard.isActive(), savedCard.getExpirationDate(), merchantId);
+        return new GiftCardResponse(savedCard.getCardCode(), savedCard.getBalance(), savedCard.isActive(), savedCard.getCreatedAt(), savedCard.getExpirationDate(), merchantId);
     }
 
     @Transactional(readOnly = true)
@@ -216,7 +216,7 @@ public class GiftCardService {
         Page<GiftCard> result = giftCardRepository.findAll(spec, pageable); // now get the result with our spec object and our pageable object
 
         Page<GiftCardResponse> mapped = result.map(card -> new GiftCardResponse(
-                card.getCardCode(), card.getBalance(), card.isActive(), card.getExpirationDate(), merchantId));
+                card.getCardCode(), card.getBalance(), card.isActive(), card.getCreatedAt(), card.getExpirationDate(), merchantId));
 
         return PagedResponse.from(mapped);
     }
@@ -233,6 +233,7 @@ public class GiftCardService {
                 giftCard.getCardCode(),
                 giftCard.getBalance(),
                 giftCard.isActive(),
+                giftCard.getCreatedAt(),
                 giftCard.getExpirationDate(),
                 merchantId
         );

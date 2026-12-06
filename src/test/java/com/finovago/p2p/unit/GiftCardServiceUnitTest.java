@@ -234,6 +234,7 @@ class GiftCardServiceUnitTest
         var response = giftCardService.createGiftCard(new GiftCardCreateRequest(cardCode, BigDecimal.valueOf(100.0), true, null));
 
         assertEquals(expectedDate, response.expirationDate());
+        assertEquals(savedCard.getCreatedAt(), response.createdAt());
         verify(ledgerService).record(eq(savedCard), eq(MERCHANT_ID), eq(LedgerEntryType.CREATION), eq(BigDecimal.valueOf(100.0)), eq(BigDecimal.valueOf(100.0)), eq(null), eq(null), eq(false));
     }
 
@@ -270,6 +271,7 @@ class GiftCardServiceUnitTest
         assertMoneyEquals(BigDecimal.valueOf(150.0), response.balance());
         assertEquals(true, response.active());
         assertEquals(expirationDate, response.expirationDate());
+        assertEquals(giftCard.getCreatedAt(), response.createdAt());
     }
 
     @Test
@@ -359,6 +361,7 @@ class GiftCardServiceUnitTest
 
         assertEquals(2, response.content().size());
         assertEquals("GC-A", response.content().get(0).giftCardCode());
+        assertEquals(cardA.getCreatedAt(), response.content().get(0).createdAt());
         assertEquals(MERCHANT_ID, response.content().get(0).merchantId());
         assertEquals(1, response.page());
         assertEquals(2, response.size());
