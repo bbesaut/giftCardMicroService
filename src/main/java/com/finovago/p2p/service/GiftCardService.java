@@ -1,6 +1,7 @@
 package com.finovago.p2p.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -172,16 +173,16 @@ public class GiftCardService {
 
         log.info("Administrative Event: Gift card [{}] successfully registered into database vault.", request.giftCardCode());
 
-        return new GiftCardResponse(savedCard.getCardCode(), savedCard.getBalance(), savedCard.isActive(), savedCard.getExpirationDate(), merchantId);
+        return new GiftCardResponse(savedCard.getCardCode(), savedCard.getBalance(), savedCard.isActive(), savedCard.getCreatedAt(), savedCard.getExpirationDate(), merchantId);
     }
 
     @Transactional(readOnly = true)
-    public PagedResponse<GiftCardResponse> getMyGiftCards(Boolean active, String code, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
+    public PagedResponse<GiftCardResponse> getMyGiftCards(Boolean active, String code, LocalDate createdAfter, LocalDate createdBefore, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
         Long merchantId = currentUserContext.currentMerchantId();
 
-        log.info("Listing gift cards for merchant {}. page={}, size={}, active={}, code={}", merchantId, page, size, active, code);
+        log.info("Listing gift cards for merchant {}. page={}, size={}, active={}, code={}, createdAfter={}, createdBefore={}", merchantId, page, size, active, code, createdAfter, createdBefore);
 
-        return listGiftCardsForMerchant(merchantId, active, code, page, size, sortBy, sortDirection);
+        return listGiftCardsForMerchant(merchantId, active, code, createdAfter, createdBefore, page, size, sortBy, sortDirection);
     }
 
     /**
@@ -190,21 +191,23 @@ public class GiftCardService {
      * it from a JWT.
      */
     @Transactional(readOnly = true)
-    public PagedResponse<GiftCardResponse> getGiftCardsForMerchant(Long merchantId, Boolean active, String code, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
+    public PagedResponse<GiftCardResponse> getGiftCardsForMerchant(Long merchantId, Boolean active, String code, LocalDate createdAfter, LocalDate createdBefore, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
         if (!merchantRepository.existsById(merchantId)) {
             throw new MerchantNotFoundException("Merchant not found: " + merchantId);
         }
 
-        log.info("Listing gift cards for merchant {} via admin. page={}, size={}, active={}, code={}", merchantId, page, size, active, code);
+        log.info("Listing gift cards for merchant {} via admin. page={}, size={}, active={}, code={}, createdAfter={}, createdBefore={}", merchantId, page, size, active, code, createdAfter, createdBefore);
 
-        return listGiftCardsForMerchant(merchantId, active, code, page, size, sortBy, sortDirection);
+        return listGiftCardsForMerchant(merchantId, active, code, createdAfter, createdBefore, page, size, sortBy, sortDirection);
     }
 
-    private PagedResponse<GiftCardResponse> listGiftCardsForMerchant(Long merchantId, Boolean active, String code, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
+    private PagedResponse<GiftCardResponse> listGiftCardsForMerchant(Long merchantId, Boolean active, String code, LocalDate createdAfter, LocalDate createdBefore, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
         Specification<GiftCard> spec = Specification
                 .where(GiftCardSpecifications.belongsToMerchant(merchantId))
                 .and(GiftCardSpecifications.hasActive(active))
-                .and(GiftCardSpecifications.codeContains(code)); // Object that builds the WHERE (standart for ORM filtering)
+                .and(GiftCardSpecifications.codeContains(code)) // Object that builds the WHERE (standart for ORM filtering)
+                .and(GiftCardSpecifications.createdAfter(createdAfter))
+                .and(GiftCardSpecifications.createdBefore(createdBefore));
 
         // Tie-breaker on id keeps ordering deterministic across pages when the primary sort field
         // has duplicate values (e.g. several cards with the same balance) - without it, a row could
@@ -216,7 +219,7 @@ public class GiftCardService {
         Page<GiftCard> result = giftCardRepository.findAll(spec, pageable); // now get the result with our spec object and our pageable object
 
         Page<GiftCardResponse> mapped = result.map(card -> new GiftCardResponse(
-                card.getCardCode(), card.getBalance(), card.isActive(), card.getExpirationDate(), merchantId));
+                card.getCardCode(), card.getBalance(), card.isActive(), card.getCreatedAt(), card.getExpirationDate(), merchantId));
 
         return PagedResponse.from(mapped);
     }
@@ -233,6 +236,7 @@ public class GiftCardService {
                 giftCard.getCardCode(),
                 giftCard.getBalance(),
                 giftCard.isActive(),
+                giftCard.getCreatedAt(),
                 giftCard.getExpirationDate(),
                 merchantId
         );

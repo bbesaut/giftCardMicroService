@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.LocalDate;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -160,6 +162,45 @@ class GiftCardListIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.content[0].giftCardCode").value("GC-CHERRY"))
                 .andExpect(jsonPath("$.content[1].giftCardCode").value("GC-APPLE"))
                 .andExpect(jsonPath("$.content[2].giftCardCode").value("GC-BANANA"));
+    }
+
+    @Test
+    void should_sortByCreatedAt_withIdAsTiebreaker() throws Exception {
+        // All 3 cards are created back-to-back within the same test, so createdAt can tie down to
+        // the millisecond - the id tiebreaker (see GiftCardService.listGiftCardsForMerchant) is what
+        // keeps this deterministic rather than flaky.
+        mockMvc.perform(get("/api/v1/giftcards")
+                        .param("sortBy", "CREATED_AT")
+                        .param("sortDirection", "ASC")
+                        .header(AUTHORIZATION, "Bearer " + merchantAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].giftCardCode").value("GC-APPLE"))
+                .andExpect(jsonPath("$.content[1].giftCardCode").value("GC-BANANA"))
+                .andExpect(jsonPath("$.content[2].giftCardCode").value("GC-CHERRY"));
+    }
+
+    @Test
+    void should_filterByCreatedAfter_excludingCardsCreatedBeforeThatDate() throws Exception {
+        mockMvc.perform(get("/api/v1/giftcards")
+                        .param("createdAfter", LocalDate.now().plusDays(1).toString())
+                        .header(AUTHORIZATION, "Bearer " + merchantAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
+    void should_filterByCreatedBefore_includingCardsCreatedEarlierToday() throws Exception {
+        mockMvc.perform(get("/api/v1/giftcards")
+                        .param("createdBefore", LocalDate.now().toString())
+                        .header(AUTHORIZATION, "Bearer " + merchantAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(3));
+
+        mockMvc.perform(get("/api/v1/giftcards")
+                        .param("createdBefore", LocalDate.now().minusDays(1).toString())
+                        .header(AUTHORIZATION, "Bearer " + merchantAToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test
