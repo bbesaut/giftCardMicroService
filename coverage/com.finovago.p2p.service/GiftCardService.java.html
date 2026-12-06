@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GiftCardService.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">p2p</a> &gt; <a href="index.source.html" class="el_package">com.finovago.p2p.service</a> &gt; <span class="el_source">GiftCardService.java</span></div><h1>GiftCardService.java</h1><pre class="source lang-java linenums">package com.finovago.p2p.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -45,7 +46,7 @@ public class GiftCardService {
     private final IdempotencyKeyService idempotencyKeyService;
     private final LedgerService ledgerService;
     private final Executor taskExecutor;
-<span class="fc" id="L48">    private static final Logger log = LoggerFactory.getLogger(GiftCardService.class);</span>
+<span class="fc" id="L49">    private static final Logger log = LoggerFactory.getLogger(GiftCardService.class);</span>
 
     public GiftCardService(
             GiftCardRepository giftCardRepository,
@@ -53,96 +54,96 @@ public class GiftCardService {
             CurrentUserContext currentUserContext,
             IdempotencyKeyService idempotencyKeyService,
             LedgerService ledgerService,
-<span class="fc" id="L56">            @Qualifier(&quot;taskExecutor&quot;) Executor taskExecutor) {</span>
-<span class="fc" id="L57">        this.giftCardRepository = giftCardRepository;</span>
-<span class="fc" id="L58">        this.merchantRepository = merchantRepository;</span>
-<span class="fc" id="L59">        this.currentUserContext = currentUserContext;</span>
-<span class="fc" id="L60">        this.idempotencyKeyService = idempotencyKeyService;</span>
-<span class="fc" id="L61">        this.ledgerService = ledgerService;</span>
-<span class="fc" id="L62">        this.taskExecutor = taskExecutor;</span>
-<span class="fc" id="L63">    }</span>
+<span class="fc" id="L57">            @Qualifier(&quot;taskExecutor&quot;) Executor taskExecutor) {</span>
+<span class="fc" id="L58">        this.giftCardRepository = giftCardRepository;</span>
+<span class="fc" id="L59">        this.merchantRepository = merchantRepository;</span>
+<span class="fc" id="L60">        this.currentUserContext = currentUserContext;</span>
+<span class="fc" id="L61">        this.idempotencyKeyService = idempotencyKeyService;</span>
+<span class="fc" id="L62">        this.ledgerService = ledgerService;</span>
+<span class="fc" id="L63">        this.taskExecutor = taskExecutor;</span>
+<span class="fc" id="L64">    }</span>
 
     public CompletableFuture&lt;RedemptionResponse&gt; redeemGiftCardAsync(RedemptionRequest request, String idempotencyKey) {
-<span class="fc" id="L66">        Long merchantId = currentUserContext.currentMerchantId();</span>
+<span class="fc" id="L67">        Long merchantId = currentUserContext.currentMerchantId();</span>
         // Captured on the calling thread, same as merchantId above: supplyAsync runs on taskExecutor,
         // where SecurityContextHolder (and therefore CurrentUserContext) is not populated.
-<span class="fc" id="L69">        Long actorUserId = currentUserContext.currentUserIdOrNull();</span>
-<span class="fc" id="L70">        boolean actorViaApiKey = currentUserContext.isApiKeyAuthenticated();</span>
-<span class="fc" id="L71">        return CompletableFuture.supplyAsync(() -&gt; {</span>
-<span class="fc" id="L72">            String requestHash = idempotencyKeyService.hashRequest(request.giftCardCode(), request.amount().setScale(2, RoundingMode.HALF_UP).toPlainString());</span>
+<span class="fc" id="L70">        Long actorUserId = currentUserContext.currentUserIdOrNull();</span>
+<span class="fc" id="L71">        boolean actorViaApiKey = currentUserContext.isApiKeyAuthenticated();</span>
+<span class="fc" id="L72">        return CompletableFuture.supplyAsync(() -&gt; {</span>
+<span class="fc" id="L73">            String requestHash = idempotencyKeyService.hashRequest(request.giftCardCode(), request.amount().setScale(2, RoundingMode.HALF_UP).toPlainString());</span>
 
-<span class="fc" id="L74">            Optional&lt;RedemptionResponse&gt; cached = idempotencyKeyService.claim(merchantId, &quot;redeem&quot;, idempotencyKey, requestHash, RedemptionResponse.class);</span>
-<span class="fc bfc" id="L75" title="All 2 branches covered.">            if (cached.isPresent()) {</span>
-<span class="fc" id="L76">                log.info(&quot;Idempotency-Key {} already completed, returning cached result&quot;, idempotencyKey);</span>
-<span class="fc" id="L77">                return cached.get();</span>
+<span class="fc" id="L75">            Optional&lt;RedemptionResponse&gt; cached = idempotencyKeyService.claim(merchantId, &quot;redeem&quot;, idempotencyKey, requestHash, RedemptionResponse.class);</span>
+<span class="fc bfc" id="L76" title="All 2 branches covered.">            if (cached.isPresent()) {</span>
+<span class="fc" id="L77">                log.info(&quot;Idempotency-Key {} already completed, returning cached result&quot;, idempotencyKey);</span>
+<span class="fc" id="L78">                return cached.get();</span>
             }
 
             try {
-<span class="fc" id="L81">                RedemptionResponse response = executeRedemptionSync(merchantId, request.giftCardCode(), request.amount(), actorUserId, actorViaApiKey);</span>
-<span class="fc" id="L82">                idempotencyKeyService.complete(merchantId, &quot;redeem&quot;, idempotencyKey, response);</span>
-<span class="fc" id="L83">                return response;</span>
-<span class="fc" id="L84">            } catch (RuntimeException e) {</span>
-<span class="fc" id="L85">                idempotencyKeyService.discard(merchantId, &quot;redeem&quot;, idempotencyKey);</span>
-<span class="fc" id="L86">                throw e;</span>
+<span class="fc" id="L82">                RedemptionResponse response = executeRedemptionSync(merchantId, request.giftCardCode(), request.amount(), actorUserId, actorViaApiKey);</span>
+<span class="fc" id="L83">                idempotencyKeyService.complete(merchantId, &quot;redeem&quot;, idempotencyKey, response);</span>
+<span class="fc" id="L84">                return response;</span>
+<span class="fc" id="L85">            } catch (RuntimeException e) {</span>
+<span class="fc" id="L86">                idempotencyKeyService.discard(merchantId, &quot;redeem&quot;, idempotencyKey);</span>
+<span class="fc" id="L87">                throw e;</span>
             }
         }, taskExecutor);
     }
 
     @Transactional
     public RedemptionResponse executeRedemptionSync(Long merchantId, String code, BigDecimal amount) {
-<span class="fc" id="L93">        return executeRedemptionSync(merchantId, code, amount, null, false);</span>
+<span class="fc" id="L94">        return executeRedemptionSync(merchantId, code, amount, null, false);</span>
     }
 
     @Transactional
     public RedemptionResponse executeRedemptionSync(Long merchantId, String code, BigDecimal amount, Long actorUserId, boolean actorViaApiKey) {
 
-<span class="fc" id="L99">        log.info(&quot;Processing database validation for card code: {}&quot;, code);</span>
+<span class="fc" id="L100">        log.info(&quot;Processing database validation for card code: {}&quot;, code);</span>
 
-<span class="fc" id="L101">        long startTime = System.currentTimeMillis();</span>
+<span class="fc" id="L102">        long startTime = System.currentTimeMillis();</span>
 
-<span class="fc bfc" id="L103" title="All 4 branches covered.">        if (code == null || code.isEmpty()) {</span>
-<span class="fc" id="L104">            throw new IllegalArgumentException(&quot;Card code invalid&quot;);</span>
+<span class="fc bfc" id="L104" title="All 4 branches covered.">        if (code == null || code.isEmpty()) {</span>
+<span class="fc" id="L105">            throw new IllegalArgumentException(&quot;Card code invalid&quot;);</span>
         }
 
-<span class="pc bpc" id="L107" title="1 of 4 branches missed.">        if (amount == null || amount.signum() &lt;= 0) {</span>
-<span class="fc" id="L108">            throw new IllegalArgumentException(&quot;Amount must be greater than zero&quot;);</span>
+<span class="pc bpc" id="L108" title="1 of 4 branches missed.">        if (amount == null || amount.signum() &lt;= 0) {</span>
+<span class="fc" id="L109">            throw new IllegalArgumentException(&quot;Amount must be greater than zero&quot;);</span>
         }
 
         // @Digits on RedemptionRequest already rejects more than 2 decimal places, so this only
         // pads the scale (e.g. &quot;1&quot; -&gt; &quot;1.00&quot;) - it never rounds away precision. Doing it here,
         // before the amount touches the balance/ledger/response, keeps every downstream value at
         // a consistent scale instead of echoing back whatever scale the client happened to send.
-<span class="fc" id="L115">        amount = amount.setScale(2, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L116">        amount = amount.setScale(2, RoundingMode.HALF_UP);</span>
 
-<span class="fc" id="L117">        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, code)</span>
-<span class="fc" id="L118">                .orElseThrow(() -&gt; new UnknownGiftCardException(&quot;Gift card not found&quot;));</span>
+<span class="fc" id="L118">        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, code)</span>
+<span class="fc" id="L119">                .orElseThrow(() -&gt; new UnknownGiftCardException(&quot;Gift card not found&quot;));</span>
 
-<span class="fc" id="L120">        giftCard.ensureUsable();</span>
+<span class="fc" id="L121">        giftCard.ensureUsable();</span>
 
         BigDecimal deducted;
-<span class="fc" id="L123">        BigDecimal remainingToPay = BigDecimal.ZERO.setScale(2);</span>
+<span class="fc" id="L124">        BigDecimal remainingToPay = BigDecimal.ZERO.setScale(2);</span>
 
-<span class="fc bfc" id="L125" title="All 2 branches covered.">        if (giftCard.getBalance().compareTo(amount) &gt; 0) {</span>
-<span class="fc" id="L126">            giftCard.deductBalance(amount);</span>
-<span class="fc" id="L127">            deducted = amount;</span>
+<span class="fc bfc" id="L126" title="All 2 branches covered.">        if (giftCard.getBalance().compareTo(amount) &gt; 0) {</span>
+<span class="fc" id="L127">            giftCard.deductBalance(amount);</span>
+<span class="fc" id="L128">            deducted = amount;</span>
         } else {
-<span class="fc" id="L129">            deducted = giftCard.getBalance();</span>
-<span class="fc" id="L130">            remainingToPay = amount.subtract(giftCard.getBalance());</span>
-<span class="fc" id="L131">            giftCard.drainCard();</span>
+<span class="fc" id="L130">            deducted = giftCard.getBalance();</span>
+<span class="fc" id="L131">            remainingToPay = amount.subtract(giftCard.getBalance());</span>
+<span class="fc" id="L132">            giftCard.drainCard();</span>
         }
 
-<span class="fc" id="L134">        giftCardRepository.save(giftCard);</span>
+<span class="fc" id="L135">        giftCardRepository.save(giftCard);</span>
 
-<span class="fc" id="L136">        ledgerService.record(giftCard, merchantId, LedgerEntryType.REDEMPTION, deducted, giftCard.getBalance(), null, actorUserId, actorViaApiKey);</span>
+<span class="fc" id="L137">        ledgerService.record(giftCard, merchantId, LedgerEntryType.REDEMPTION, deducted, giftCard.getBalance(), null, actorUserId, actorViaApiKey);</span>
 
-<span class="fc" id="L138">        long duration = System.currentTimeMillis() - startTime;</span>
+<span class="fc" id="L139">        long duration = System.currentTimeMillis() - startTime;</span>
 
-<span class="fc" id="L140">        log.info(&quot;Redemption done in {}ms. Remaining balance: {}&quot;, duration, giftCard.getBalance());</span>
+<span class="fc" id="L141">        log.info(&quot;Redemption done in {}ms. Remaining balance: {}&quot;, duration, giftCard.getBalance());</span>
 
-<span class="fc" id="L142">        return new RedemptionResponse(</span>
+<span class="fc" id="L143">        return new RedemptionResponse(</span>
                 &quot;SUCCESS&quot;,
                 deducted,
-<span class="fc" id="L145">                giftCard.getBalance(),</span>
+<span class="fc" id="L146">                giftCard.getBalance(),</span>
                 remainingToPay
         );
     }
@@ -150,38 +151,38 @@ public class GiftCardService {
 
     @Transactional
     public GiftCardResponse createGiftCard(GiftCardCreateRequest request) {
-<span class="fc" id="L153">        Long merchantId = currentUserContext.currentMerchantId();</span>
+<span class="fc" id="L154">        Long merchantId = currentUserContext.currentMerchantId();</span>
 
-<span class="fc" id="L155">        Optional&lt;GiftCard&gt; existingCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, request.giftCardCode());</span>
-<span class="fc bfc" id="L156" title="All 2 branches covered.">        if (existingCard.isPresent()) {</span>
-<span class="fc" id="L157">            throw new IllegalArgumentException(&quot;Gift card with this code already exists&quot;);</span>
+<span class="fc" id="L156">        Optional&lt;GiftCard&gt; existingCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, request.giftCardCode());</span>
+<span class="fc bfc" id="L157" title="All 2 branches covered.">        if (existingCard.isPresent()) {</span>
+<span class="fc" id="L158">            throw new IllegalArgumentException(&quot;Gift card with this code already exists&quot;);</span>
         }
 
-<span class="fc" id="L160">        log.debug(&quot;Database command issued: Instantiating new entity record for code: {}&quot;, request.giftCardCode());</span>
+<span class="fc" id="L161">        log.debug(&quot;Database command issued: Instantiating new entity record for code: {}&quot;, request.giftCardCode());</span>
 
         // merchantId is trusted (derived from the authenticated principal, never from the request body).
         // getReferenceById avoids an extra round-trip to load the full Merchant just to set the FK.
-<span class="fc" id="L164">        Merchant merchant = merchantRepository.getReferenceById(merchantId);</span>
+<span class="fc" id="L165">        Merchant merchant = merchantRepository.getReferenceById(merchantId);</span>
 
         // See executeRedemptionSync for why this is a plain setScale, not a rounding decision.
-<span class="fc" id="L167">        BigDecimal balance = request.balance().setScale(2, RoundingMode.HALF_UP);</span>
-<span class="fc" id="L168">        GiftCard giftCard = new GiftCard(merchant, request.giftCardCode(), balance, request.active(), request.expirationDate());</span>
-<span class="fc" id="L169">        GiftCard savedCard = giftCardRepository.save(giftCard);</span>
+<span class="fc" id="L168">        BigDecimal balance = request.balance().setScale(2, RoundingMode.HALF_UP);</span>
+<span class="fc" id="L169">        GiftCard giftCard = new GiftCard(merchant, request.giftCardCode(), balance, request.active(), request.expirationDate());</span>
+<span class="fc" id="L170">        GiftCard savedCard = giftCardRepository.save(giftCard);</span>
 
-<span class="fc" id="L171">        ledgerService.record(savedCard, merchantId, LedgerEntryType.CREATION, savedCard.getBalance(), savedCard.getBalance(), null, currentUserContext.currentUserIdOrNull(), currentUserContext.isApiKeyAuthenticated());</span>
+<span class="fc" id="L172">        ledgerService.record(savedCard, merchantId, LedgerEntryType.CREATION, savedCard.getBalance(), savedCard.getBalance(), null, currentUserContext.currentUserIdOrNull(), currentUserContext.isApiKeyAuthenticated());</span>
 
-<span class="fc" id="L173">        log.info(&quot;Administrative Event: Gift card [{}] successfully registered into database vault.&quot;, request.giftCardCode());</span>
+<span class="fc" id="L174">        log.info(&quot;Administrative Event: Gift card [{}] successfully registered into database vault.&quot;, request.giftCardCode());</span>
 
-<span class="fc" id="L175">        return new GiftCardResponse(savedCard.getCardCode(), savedCard.getBalance(), savedCard.isActive(), savedCard.getExpirationDate(), merchantId);</span>
+<span class="fc" id="L176">        return new GiftCardResponse(savedCard.getCardCode(), savedCard.getBalance(), savedCard.isActive(), savedCard.getCreatedAt(), savedCard.getExpirationDate(), merchantId);</span>
     }
 
     @Transactional(readOnly = true)
-    public PagedResponse&lt;GiftCardResponse&gt; getMyGiftCards(Boolean active, String code, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
-<span class="fc" id="L180">        Long merchantId = currentUserContext.currentMerchantId();</span>
+    public PagedResponse&lt;GiftCardResponse&gt; getMyGiftCards(Boolean active, String code, LocalDate createdAfter, LocalDate createdBefore, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
+<span class="fc" id="L181">        Long merchantId = currentUserContext.currentMerchantId();</span>
 
-<span class="fc" id="L182">        log.info(&quot;Listing gift cards for merchant {}. page={}, size={}, active={}, code={}&quot;, merchantId, page, size, active, code);</span>
+<span class="fc" id="L183">        log.info(&quot;Listing gift cards for merchant {}. page={}, size={}, active={}, code={}, createdAfter={}, createdBefore={}&quot;, merchantId, page, size, active, code, createdAfter, createdBefore);</span>
 
-<span class="fc" id="L184">        return listGiftCardsForMerchant(merchantId, active, code, page, size, sortBy, sortDirection);</span>
+<span class="fc" id="L185">        return listGiftCardsForMerchant(merchantId, active, code, createdAfter, createdBefore, page, size, sortBy, sortDirection);</span>
     }
 
     /**
@@ -190,50 +191,53 @@ public class GiftCardService {
      * it from a JWT.
      */
     @Transactional(readOnly = true)
-    public PagedResponse&lt;GiftCardResponse&gt; getGiftCardsForMerchant(Long merchantId, Boolean active, String code, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
-<span class="fc bfc" id="L194" title="All 2 branches covered.">        if (!merchantRepository.existsById(merchantId)) {</span>
-<span class="fc" id="L195">            throw new MerchantNotFoundException(&quot;Merchant not found: &quot; + merchantId);</span>
+    public PagedResponse&lt;GiftCardResponse&gt; getGiftCardsForMerchant(Long merchantId, Boolean active, String code, LocalDate createdAfter, LocalDate createdBefore, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
+<span class="fc bfc" id="L195" title="All 2 branches covered.">        if (!merchantRepository.existsById(merchantId)) {</span>
+<span class="fc" id="L196">            throw new MerchantNotFoundException(&quot;Merchant not found: &quot; + merchantId);</span>
         }
 
-<span class="fc" id="L198">        log.info(&quot;Listing gift cards for merchant {} via admin. page={}, size={}, active={}, code={}&quot;, merchantId, page, size, active, code);</span>
+<span class="fc" id="L199">        log.info(&quot;Listing gift cards for merchant {} via admin. page={}, size={}, active={}, code={}, createdAfter={}, createdBefore={}&quot;, merchantId, page, size, active, code, createdAfter, createdBefore);</span>
 
-<span class="fc" id="L200">        return listGiftCardsForMerchant(merchantId, active, code, page, size, sortBy, sortDirection);</span>
+<span class="fc" id="L201">        return listGiftCardsForMerchant(merchantId, active, code, createdAfter, createdBefore, page, size, sortBy, sortDirection);</span>
     }
 
-    private PagedResponse&lt;GiftCardResponse&gt; listGiftCardsForMerchant(Long merchantId, Boolean active, String code, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
-<span class="fc" id="L204">        Specification&lt;GiftCard&gt; spec = Specification</span>
-<span class="fc" id="L205">                .where(GiftCardSpecifications.belongsToMerchant(merchantId))</span>
-<span class="fc" id="L206">                .and(GiftCardSpecifications.hasActive(active))</span>
-<span class="fc" id="L207">                .and(GiftCardSpecifications.codeContains(code)); // Object that builds the WHERE (standart for ORM filtering)</span>
+    private PagedResponse&lt;GiftCardResponse&gt; listGiftCardsForMerchant(Long merchantId, Boolean active, String code, LocalDate createdAfter, LocalDate createdBefore, int page, int size, GiftCardSortField sortBy, Sort.Direction sortDirection) {
+<span class="fc" id="L205">        Specification&lt;GiftCard&gt; spec = Specification</span>
+<span class="fc" id="L206">                .where(GiftCardSpecifications.belongsToMerchant(merchantId))</span>
+<span class="fc" id="L207">                .and(GiftCardSpecifications.hasActive(active))</span>
+<span class="fc" id="L208">                .and(GiftCardSpecifications.codeContains(code)) // Object that builds the WHERE (standart for ORM filtering)</span>
+<span class="fc" id="L209">                .and(GiftCardSpecifications.createdAfter(createdAfter))</span>
+<span class="fc" id="L210">                .and(GiftCardSpecifications.createdBefore(createdBefore));</span>
 
         // Tie-breaker on id keeps ordering deterministic across pages when the primary sort field
         // has duplicate values (e.g. several cards with the same balance) - without it, a row could
         // be skipped or repeated between two page requests depending on how Postgres happens to
         // order ties internally.
-<span class="fc" id="L213">        Sort sort = Sort.by(sortDirection, sortBy.getPropertyName()).and(Sort.by(&quot;id&quot;)); // Object that builds the ORDER BY, (here sort by the param and his direction, AND always id (tie-breaker) to avoid to see one line twice or maybe never)</span>
-<span class="fc" id="L214">        Pageable pageable = PageRequest.of(page, size, sort); // object that groups the controller's page, size, and the sort object we built) (interface)</span>
+<span class="fc" id="L216">        Sort sort = Sort.by(sortDirection, sortBy.getPropertyName()).and(Sort.by(&quot;id&quot;)); // Object that builds the ORDER BY, (here sort by the param and his direction, AND always id (tie-breaker) to avoid to see one line twice or maybe never)</span>
+<span class="fc" id="L217">        Pageable pageable = PageRequest.of(page, size, sort); // object that groups the controller's page, size, and the sort object we built) (interface)</span>
 
-<span class="fc" id="L216">        Page&lt;GiftCard&gt; result = giftCardRepository.findAll(spec, pageable); // now get the result with our spec object and our pageable object</span>
+<span class="fc" id="L219">        Page&lt;GiftCard&gt; result = giftCardRepository.findAll(spec, pageable); // now get the result with our spec object and our pageable object</span>
 
-<span class="fc" id="L218">        Page&lt;GiftCardResponse&gt; mapped = result.map(card -&gt; new GiftCardResponse(</span>
-<span class="fc" id="L219">                card.getCardCode(), card.getBalance(), card.isActive(), card.getExpirationDate(), merchantId));</span>
+<span class="fc" id="L221">        Page&lt;GiftCardResponse&gt; mapped = result.map(card -&gt; new GiftCardResponse(</span>
+<span class="fc" id="L222">                card.getCardCode(), card.getBalance(), card.isActive(), card.getCreatedAt(), card.getExpirationDate(), merchantId));</span>
 
-<span class="fc" id="L221">        return PagedResponse.from(mapped);</span>
+<span class="fc" id="L224">        return PagedResponse.from(mapped);</span>
     }
 
     @Transactional(readOnly = true)
     public GiftCardResponse lookupGiftCard(String code) {
-<span class="fc" id="L226">        log.info(&quot;Looking up gift card with code: {}&quot;, code);</span>
+<span class="fc" id="L229">        log.info(&quot;Looking up gift card with code: {}&quot;, code);</span>
 
-<span class="fc" id="L228">        Long merchantId = currentUserContext.currentMerchantId();</span>
-<span class="fc" id="L229">        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, code)</span>
-<span class="fc" id="L230">                .orElseThrow(() -&gt; new UnknownGiftCardException(&quot;Gift card not found&quot;));</span>
+<span class="fc" id="L231">        Long merchantId = currentUserContext.currentMerchantId();</span>
+<span class="fc" id="L232">        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, code)</span>
+<span class="fc" id="L233">                .orElseThrow(() -&gt; new UnknownGiftCardException(&quot;Gift card not found&quot;));</span>
 
-<span class="fc" id="L232">        return new GiftCardResponse(</span>
-<span class="fc" id="L233">                giftCard.getCardCode(),</span>
-<span class="fc" id="L234">                giftCard.getBalance(),</span>
-<span class="fc" id="L235">                giftCard.isActive(),</span>
-<span class="fc" id="L236">                giftCard.getExpirationDate(),</span>
+<span class="fc" id="L235">        return new GiftCardResponse(</span>
+<span class="fc" id="L236">                giftCard.getCardCode(),</span>
+<span class="fc" id="L237">                giftCard.getBalance(),</span>
+<span class="fc" id="L238">                giftCard.isActive(),</span>
+<span class="fc" id="L239">                giftCard.getCreatedAt(),</span>
+<span class="fc" id="L240">                giftCard.getExpirationDate(),</span>
                 merchantId
         );
     }
@@ -247,58 +251,58 @@ public class GiftCardService {
      */
     @Transactional
     public GiftCardStatusResponse setActive(String code, boolean active) {
-<span class="fc" id="L250">        Long merchantId = currentUserContext.currentMerchantId();</span>
+<span class="fc" id="L254">        Long merchantId = currentUserContext.currentMerchantId();</span>
 
-<span class="fc" id="L252">        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, code)</span>
-<span class="fc" id="L253">                .orElseThrow(() -&gt; new UnknownGiftCardException(&quot;Gift card not found&quot;));</span>
+<span class="fc" id="L256">        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, code)</span>
+<span class="fc" id="L257">                .orElseThrow(() -&gt; new UnknownGiftCardException(&quot;Gift card not found&quot;));</span>
 
-<span class="fc bfc" id="L255" title="All 2 branches covered.">        if (active) {</span>
-<span class="fc" id="L256">            giftCard.activate();</span>
+<span class="fc bfc" id="L259" title="All 2 branches covered.">        if (active) {</span>
+<span class="fc" id="L260">            giftCard.activate();</span>
         } else {
-<span class="fc" id="L258">            giftCard.deactivate();</span>
+<span class="fc" id="L262">            giftCard.deactivate();</span>
         }
-<span class="fc" id="L260">        giftCardRepository.save(giftCard);</span>
+<span class="fc" id="L264">        giftCardRepository.save(giftCard);</span>
 
-<span class="fc bfc" id="L262" title="All 2 branches covered.">        log.info(&quot;Gift card {} (merchant {}) {}&quot;, code, merchantId, active ? &quot;reactivated&quot; : &quot;deactivated&quot;);</span>
+<span class="fc bfc" id="L266" title="All 2 branches covered.">        log.info(&quot;Gift card {} (merchant {}) {}&quot;, code, merchantId, active ? &quot;reactivated&quot; : &quot;deactivated&quot;);</span>
 
-<span class="fc" id="L264">        return new GiftCardStatusResponse(giftCard.getCardCode(), giftCard.isActive());</span>
+<span class="fc" id="L268">        return new GiftCardStatusResponse(giftCard.getCardCode(), giftCard.isActive());</span>
     }
 
     @Transactional(readOnly = true)
     public PagedResponse&lt;LedgerEntryResponse&gt; getLedger(String code, int page, int size) {
-<span class="fc" id="L269">        log.info(&quot;Fetching ledger for gift card with code: {}. page={}, size={}&quot;, code, page, size);</span>
+<span class="fc" id="L273">        log.info(&quot;Fetching ledger for gift card with code: {}. page={}, size={}&quot;, code, page, size);</span>
 
-<span class="fc" id="L271">        Long merchantId = currentUserContext.currentMerchantId();</span>
-<span class="fc" id="L272">        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, code)</span>
-<span class="fc" id="L273">                .orElseThrow(() -&gt; new UnknownGiftCardException(&quot;Gift card not found&quot;));</span>
+<span class="fc" id="L275">        Long merchantId = currentUserContext.currentMerchantId();</span>
+<span class="fc" id="L276">        GiftCard giftCard = giftCardRepository.findByMerchantIdAndCardCode(merchantId, code)</span>
+<span class="fc" id="L277">                .orElseThrow(() -&gt; new UnknownGiftCardException(&quot;Gift card not found&quot;));</span>
 
         // Chronological order is the point of an audit trail, not a caller-chosen preference (unlike
         // getMyGiftCards' sortBy) - id is a tie-breaker for entries sharing the same createdAt, same
         // reasoning as getMyGiftCards above.
-<span class="fc" id="L278">        Sort sort = Sort.by(Sort.Direction.ASC, &quot;createdAt&quot;).and(Sort.by(&quot;id&quot;));</span>
-<span class="fc" id="L279">        Pageable pageable = PageRequest.of(page, size, sort);</span>
+<span class="fc" id="L282">        Sort sort = Sort.by(Sort.Direction.ASC, &quot;createdAt&quot;).and(Sort.by(&quot;id&quot;));</span>
+<span class="fc" id="L283">        Pageable pageable = PageRequest.of(page, size, sort);</span>
 
-<span class="fc" id="L281">        Page&lt;LedgerEntry&gt; entries = ledgerService.getEntriesForCard(giftCard.getId(), pageable);</span>
-<span class="fc" id="L282">        Map&lt;Long, String&gt; actorsByUserId = ledgerService.resolveActors(entries.getContent());</span>
+<span class="fc" id="L285">        Page&lt;LedgerEntry&gt; entries = ledgerService.getEntriesForCard(giftCard.getId(), pageable);</span>
+<span class="fc" id="L286">        Map&lt;Long, String&gt; actorsByUserId = ledgerService.resolveActors(entries.getContent());</span>
 
-<span class="fc" id="L284">        Page&lt;LedgerEntryResponse&gt; mapped = entries.map(entry -&gt; new LedgerEntryResponse(</span>
-<span class="fc" id="L285">                entry.getEntryType().name(),</span>
-<span class="fc" id="L286">                entry.getAmount(),</span>
-<span class="fc" id="L287">                entry.getBalanceAfter(),</span>
-<span class="fc" id="L288">                entry.getHoldId(),</span>
-<span class="fc" id="L289">                entry.getCreatedAt(),</span>
-<span class="fc" id="L290">                resolveActorDisplay(entry.getActorUserId(), entry.isActorViaApiKey(), actorsByUserId),</span>
-<span class="fc" id="L291">                entry.getReason()</span>
+<span class="fc" id="L288">        Page&lt;LedgerEntryResponse&gt; mapped = entries.map(entry -&gt; new LedgerEntryResponse(</span>
+<span class="fc" id="L289">                entry.getEntryType().name(),</span>
+<span class="fc" id="L290">                entry.getAmount(),</span>
+<span class="fc" id="L291">                entry.getBalanceAfter(),</span>
+<span class="fc" id="L292">                entry.getHoldId(),</span>
+<span class="fc" id="L293">                entry.getCreatedAt(),</span>
+<span class="fc" id="L294">                resolveActorDisplay(entry.getActorUserId(), entry.isActorViaApiKey(), actorsByUserId),</span>
+<span class="fc" id="L295">                entry.getReason()</span>
         ));
 
-<span class="fc" id="L294">        return PagedResponse.from(mapped);</span>
+<span class="fc" id="L298">        return PagedResponse.from(mapped);</span>
     }
 
     private static String resolveActorDisplay(Long actorUserId, boolean actorViaApiKey, Map&lt;Long, String&gt; actorsByUserId) {
-<span class="fc bfc" id="L298" title="All 2 branches covered.">        if (actorUserId == null) {</span>
-<span class="pc bpc" id="L299" title="1 of 2 branches missed.">            return actorViaApiKey ? &quot;SYSTEM&quot; : &quot;Unknown&quot;;</span>
+<span class="fc bfc" id="L302" title="All 2 branches covered.">        if (actorUserId == null) {</span>
+<span class="pc bpc" id="L303" title="1 of 2 branches missed.">            return actorViaApiKey ? &quot;SYSTEM&quot; : &quot;Unknown&quot;;</span>
         }
-<span class="fc" id="L301">        return actorsByUserId.getOrDefault(actorUserId, &quot;Deleted user&quot;);</span>
+<span class="fc" id="L305">        return actorsByUserId.getOrDefault(actorUserId, &quot;Deleted user&quot;);</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

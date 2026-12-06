@@ -6,16 +6,17 @@
 <span class="fc" id="L6">public enum GiftCardSortField {</span>
 <span class="fc" id="L7">    CARD_CODE(&quot;cardCode&quot;),</span>
 <span class="fc" id="L8">    BALANCE(&quot;balance&quot;),</span>
-<span class="fc" id="L9">    EXPIRATION_DATE(&quot;expirationDate&quot;);</span>
+<span class="fc" id="L9">    EXPIRATION_DATE(&quot;expirationDate&quot;),</span>
+<span class="fc" id="L10">    CREATED_AT(&quot;createdAt&quot;);</span>
 
     private final String propertyName;
 
-<span class="fc" id="L13">    GiftCardSortField(String propertyName) {</span>
-<span class="fc" id="L14">        this.propertyName = propertyName;</span>
-<span class="fc" id="L15">    }</span>
+<span class="fc" id="L14">    GiftCardSortField(String propertyName) {</span>
+<span class="fc" id="L15">        this.propertyName = propertyName;</span>
+<span class="fc" id="L16">    }</span>
 
     public String getPropertyName() {
-<span class="fc" id="L18">        return propertyName;</span>
+<span class="fc" id="L19">        return propertyName;</span>
     }
 }
 </pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
