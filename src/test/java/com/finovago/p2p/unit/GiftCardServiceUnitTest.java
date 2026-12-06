@@ -357,7 +357,7 @@ class GiftCardServiceUnitTest
                 .thenReturn(repositoryPage);
 
         PagedResponse<GiftCardResponse> response = giftCardService.getMyGiftCards(
-                null, null, 1, 2, GiftCardSortField.CARD_CODE, Sort.Direction.ASC);
+                null, null, null, null, 1, 2, GiftCardSortField.CARD_CODE, Sort.Direction.ASC);
 
         assertEquals(2, response.content().size());
         assertEquals("GC-A", response.content().get(0).giftCardCode());
@@ -375,7 +375,7 @@ class GiftCardServiceUnitTest
                 .thenReturn(new PageImpl<>(List.of()));
         ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
 
-        giftCardService.getMyGiftCards(true, "GC", 3, 10, GiftCardSortField.BALANCE, Sort.Direction.DESC);
+        giftCardService.getMyGiftCards(true, "GC", null, null, 3, 10, GiftCardSortField.BALANCE, Sort.Direction.DESC);
 
         verify(giftCardRepository).findAll(ArgumentMatchers.<Specification<GiftCard>>any(), pageableCaptor.capture());
         Pageable pageable = pageableCaptor.getValue();
@@ -400,7 +400,7 @@ class GiftCardServiceUnitTest
                 .thenReturn(repositoryPage);
 
         PagedResponse<GiftCardResponse> response = giftCardService.getGiftCardsForMerchant(
-                otherMerchantId, null, null, 0, 20, GiftCardSortField.CARD_CODE, Sort.Direction.ASC);
+                otherMerchantId, null, null, null, null, 0, 20, GiftCardSortField.CARD_CODE, Sort.Direction.ASC);
 
         assertEquals(1, response.content().size());
         assertEquals("GC-OTHER", response.content().get(0).giftCardCode());
@@ -414,7 +414,7 @@ class GiftCardServiceUnitTest
         when(merchantRepository.existsById(unknownMerchantId)).thenReturn(false);
 
         assertThrows(MerchantNotFoundException.class, () -> giftCardService.getGiftCardsForMerchant(
-                unknownMerchantId, null, null, 0, 20, GiftCardSortField.CARD_CODE, Sort.Direction.ASC));
+                unknownMerchantId, null, null, null, null, 0, 20, GiftCardSortField.CARD_CODE, Sort.Direction.ASC));
         verify(giftCardRepository, never()).findAll(ArgumentMatchers.<Specification<GiftCard>>any(), any(Pageable.class));
     }
 

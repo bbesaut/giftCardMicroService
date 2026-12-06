@@ -1,5 +1,6 @@
 package com.finovago.p2p.controller;
 
+import java.time.LocalDate;
 import java.util.concurrent.CompletableFuture;
 
 import org.slf4j.Logger;
@@ -109,9 +110,9 @@ public class GiftCardController
 
     @Operation(
         summary = "List the caller's own gift cards (paginated, filterable)",
-        description = "Retrieve a page of the caller merchant's own gift cards, optionally filtered by active status and/or a "
-                    + "partial code match. Intended for a merchant-facing 'my gift cards' screen. Scoped to the caller's own "
-                    + "merchant (from the JWT). For an ADMIN's cross-merchant view, see "
+        description = "Retrieve a page of the caller merchant's own gift cards, optionally filtered by active status, a "
+                    + "partial code match, and/or a creation date range. Intended for a merchant-facing 'my gift cards' screen. "
+                    + "Scoped to the caller's own merchant (from the JWT). For an ADMIN's cross-merchant view, see "
                     + "GET /admin/merchants/{merchantId}/giftcards instead. "
                     + "Requires authentication (JWT token, MERCHANT role)."
     )
@@ -133,11 +134,13 @@ public class GiftCardController
             @Parameter(description = "Items per page, capped at 100") @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
             @Parameter(description = "Filter by active status") @RequestParam(required = false) Boolean active,
             @Parameter(description = "Case-insensitive partial match on the gift card code") @RequestParam(required = false) String code,
+            @Parameter(description = "Only cards created on or after this date") @RequestParam(required = false) LocalDate createdAfter,
+            @Parameter(description = "Only cards created on or before this date") @RequestParam(required = false) LocalDate createdBefore,
             @Parameter(description = "Field to sort by") @RequestParam(defaultValue = "CARD_CODE") GiftCardSortField sortBy,
             @Parameter(description = "Sort direction") @RequestParam(defaultValue = "ASC") Sort.Direction sortDirection) {
-        log.info("Received request to list own gift cards. page={}, size={}, active={}, code={}, sortBy={}, sortDirection={}",
-                page, size, active, code, sortBy, sortDirection);
-        return giftCardService.getMyGiftCards(active, code, page, size, sortBy, sortDirection);
+        log.info("Received request to list own gift cards. page={}, size={}, active={}, code={}, createdAfter={}, createdBefore={}, sortBy={}, sortDirection={}",
+                page, size, active, code, createdAfter, createdBefore, sortBy, sortDirection);
+        return giftCardService.getMyGiftCards(active, code, createdAfter, createdBefore, page, size, sortBy, sortDirection);
     }
 
     @Operation(
@@ -172,7 +175,7 @@ public class GiftCardController
     @Operation(
         summary = "Lookup gift card details",
         description = "Retrieve detailed information about a specific gift card by its code. "
-                    + "Returns the card's current balance, active status, and expiration date. "
+                    + "Returns the card's current balance, active status, creation date, and expiration date. "
                     + "Requires authentication (JWT token)."
     )
     @ApiResponses({

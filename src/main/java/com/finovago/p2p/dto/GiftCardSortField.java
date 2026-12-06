@@ -6,7 +6,8 @@ package com.finovago.p2p.dto;
 public enum GiftCardSortField {
     CARD_CODE("cardCode"),
     BALANCE("balance"),
-    EXPIRATION_DATE("expirationDate");
+    EXPIRATION_DATE("expirationDate"),
+    CREATED_AT("createdAt");
 
     private final String propertyName;
 
