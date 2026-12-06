@@ -146,7 +146,7 @@ class DevDataSeeder {
 <span class="fc" id="L146">                case HIGH_BALANCE -&gt; today.plusDays(between(random, 180, 720));</span>
 <span class="fc" id="L147">                default -&gt; today.plusDays(between(random, 60, 720));</span>
             };
-<span class="fc" id="L149">            giftCardService.createGiftCard(new GiftCardCreateRequest(code, balance, true, expiration));</span>
+<span class="fc" id="L149">            giftCardService.createSeededGiftCard(code, new GiftCardCreateRequest(balance, true, expiration));</span>
 
             // Recent expiry (at most 30 days back) so it always falls after the card's own creation date.
 <span class="fc bfc" id="L152" title="All 2 branches covered.">            LocalDate finalExpiration = kind == CardKind.EXPIRED ? today.minusDays(between(random, 1, 30)) : null;</span>

@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../jacoco-resources/report.gif" type="image/gif"/><title>GiftCardCodeGenerator.java</title><link rel="stylesheet" href="../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../index.html" class="el_report">p2p</a> &gt; <a href="index.source.html" class="el_package">com.finovago.p2p.service</a> &gt; <span class="el_source">GiftCardCodeGenerator.java</span></div><h1>GiftCardCodeGenerator.java</h1><pre class="source lang-java linenums">package com.finovago.p2p.service;
+
+import java.security.SecureRandom;
+import java.text.Normalizer;
+
+import org.springframework.stereotype.Component;
+
+import com.finovago.p2p.model.Merchant;
+import com.finovago.p2p.repository.GiftCardRepository;
+
+/**
+ * Generates gift card codes server-side (format &quot;PREFIX-SUFFIX&quot;, e.g. &quot;ACMECO-7F3K9QXZ2P&quot;) so a
+ * merchant never has to invent or type one in: the prefix identifies the issuing merchant at a
+ * glance, the suffix carries the entropy.
+ */
+@Component
+public class GiftCardCodeGenerator {
+
+    private static final int PREFIX_LENGTH = 6;
+    private static final int SUFFIX_LENGTH = 10;
+
+    // Excludes 0/O, 1/I/L: these codes get read aloud and typed in by support staff and customers,
+    // so visually ambiguous characters would cause avoidable mistakes.
+    private static final String SUFFIX_ALPHABET = &quot;23456789ABCDEFGHJKMNPQRSTUVWXYZ&quot;;
+
+    // 32^10 possible suffixes per prefix - a collision is practically impossible. This bound only
+    // guards against an infinite loop if the database check kept failing for some other reason.
+    private static final int MAX_ATTEMPTS = 5;
+
+    private final GiftCardRepository giftCardRepository;
+<span class="fc" id="L31">    private final SecureRandom random = new SecureRandom();</span>
+
+<span class="fc" id="L33">    public GiftCardCodeGenerator(GiftCardRepository giftCardRepository) {</span>
+<span class="fc" id="L34">        this.giftCardRepository = giftCardRepository;</span>
+<span class="fc" id="L35">    }</span>
+
+    /**
+     * Builds a code unique for this merchant (uniqueness is scoped by merchant, matching the
+     * gift_card table's unique constraint), retrying on the practically-impossible chance of a
+     * random collision.
+     */
+    public String generateUniqueCode(Merchant merchant) {
+<span class="fc" id="L43">        String prefix = merchantPrefix(merchant.getName());</span>
+<span class="fc bfc" id="L44" title="All 2 branches covered.">        for (int attempt = 0; attempt &lt; MAX_ATTEMPTS; attempt++) {</span>
+<span class="fc" id="L45">            String candidate = prefix + &quot;-&quot; + randomSuffix();</span>
+<span class="fc bfc" id="L46" title="All 2 branches covered.">            if (giftCardRepository.findByMerchantIdAndCardCode(merchant.getId(), candidate).isEmpty()) {</span>
+<span class="fc" id="L47">                return candidate;</span>
+            }
+        }
+<span class="fc" id="L50">        throw new IllegalStateException(&quot;Failed to generate a unique gift card code after &quot; + MAX_ATTEMPTS + &quot; attempts&quot;);</span>
+    }
+
+    private static String merchantPrefix(String merchantName) {
+        // NFD splits accented letters into a base letter plus a combining mark; stripping
+        // everything outside A-Za-z then drops the mark and keeps the plain ASCII base letter.
+<span class="fc" id="L56">        String lettersOnly = Normalizer.normalize(merchantName, Normalizer.Form.NFD)</span>
+<span class="fc" id="L57">                .replaceAll(&quot;[^A-Za-z]&quot;, &quot;&quot;)</span>
+<span class="fc" id="L58">                .toUpperCase();</span>
+
+<span class="fc" id="L60">        StringBuilder prefix = new StringBuilder(PREFIX_LENGTH);</span>
+<span class="fc bfc" id="L61" title="All 2 branches covered.">        for (int i = 0; i &lt; PREFIX_LENGTH; i++) {</span>
+<span class="fc bfc" id="L62" title="All 2 branches covered.">            prefix.append(i &lt; lettersOnly.length() ? lettersOnly.charAt(i) : 'X');</span>
+        }
+<span class="fc" id="L64">        return prefix.toString();</span>
+    }
+
+    private String randomSuffix() {
+<span class="fc" id="L68">        StringBuilder suffix = new StringBuilder(SUFFIX_LENGTH);</span>
+<span class="fc bfc" id="L69" title="All 2 branches covered.">        for (int i = 0; i &lt; SUFFIX_LENGTH; i++) {</span>
+<span class="fc" id="L70">            suffix.append(SUFFIX_ALPHABET.charAt(random.nextInt(SUFFIX_ALPHABET.length())));</span>
+        }
+<span class="fc" id="L72">        return suffix.toString();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>
