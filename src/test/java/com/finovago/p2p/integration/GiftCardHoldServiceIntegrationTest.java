@@ -76,7 +76,7 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
 
     private Long merchantId;
     private Long userId;
-    private static final String CARD_CODE = "HOLD-CARD";
+    private String cardCode;
 
     @BeforeEach
     void setUp() {
@@ -96,7 +96,7 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
                 new UsernamePasswordAuthenticationToken(
                         new AuthenticatedUser("giftcard-hold-test@example.com", "MERCHANT", merchantId, userId), null, List.of()));
 
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
+        cardCode = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1))).giftCardCode();
     }
 
     @AfterEach
@@ -105,7 +105,7 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private GiftCard reloadCard() {
-        return giftCardRepository.findByMerchantIdAndCardCode(merchantId, CARD_CODE).orElseThrow();
+        return giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow();
     }
 
     private static void assertMoneyEquals(BigDecimal expected, BigDecimal actual) {
@@ -114,7 +114,7 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_reserve_hold_without_touching_real_balance() {
-        HoldResponse response = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
+        HoldResponse response = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
 
         assertEquals("PENDING", response.status());
         assertMoneyEquals(BigDecimal.valueOf(60.0), response.remainingAvailableBalance());
@@ -127,15 +127,15 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_fail_reserve_when_amount_exceeds_available_balance() {
-        giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(70.0)), UUID.randomUUID().toString());
+        giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(70.0)), UUID.randomUUID().toString());
 
         assertThrows(InsufficientAvailableBalanceException.class,
-                () -> giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString()));
+                () -> giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString()));
     }
 
     @Test
     void should_capture_hold_and_deduct_real_balance() {
-        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
+        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
 
         HoldResponse captured = giftCardHoldService.capture(reserved.holdId());
 
@@ -145,7 +145,7 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_replay_response_on_double_capture_and_not_double_deduct() {
-        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
+        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
         giftCardHoldService.capture(reserved.holdId());
 
         HoldResponse replayed = giftCardHoldService.capture(reserved.holdId());
@@ -156,7 +156,7 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_fail_capturing_a_released_hold() {
-        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
+        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
         giftCardHoldService.release(reserved.holdId());
 
         assertThrows(HoldAlreadyFinalizedException.class, () -> giftCardHoldService.capture(reserved.holdId()));
@@ -164,19 +164,19 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_release_hold_and_free_up_available_balance_for_new_reserve() {
-        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(70.0)), UUID.randomUUID().toString());
+        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(70.0)), UUID.randomUUID().toString());
 
         HoldResponse released = giftCardHoldService.release(reserved.holdId());
         assertEquals("RELEASED", released.status());
         assertMoneyEquals(BigDecimal.valueOf(100.0), reloadCard().getBalance());
 
-        HoldResponse secondReserve = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(70.0)), UUID.randomUUID().toString());
+        HoldResponse secondReserve = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(70.0)), UUID.randomUUID().toString());
         assertEquals("PENDING", secondReserve.status());
     }
 
     @Test
     void should_replay_response_on_double_release() {
-        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
+        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
         giftCardHoldService.release(reserved.holdId());
 
         HoldResponse replayed = giftCardHoldService.release(reserved.holdId());
@@ -186,7 +186,7 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_fail_releasing_a_captured_hold() {
-        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
+        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
         giftCardHoldService.capture(reserved.holdId());
 
         assertThrows(HoldAlreadyFinalizedException.class, () -> giftCardHoldService.release(reserved.holdId()));
@@ -200,7 +200,7 @@ class GiftCardHoldServiceIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_return_not_found_when_another_merchant_tries_to_capture_or_release() {
-        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(CARD_CODE, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
+        HoldResponse reserved = giftCardHoldService.reserve(new ReserveRequest(cardCode, BigDecimal.valueOf(40.0)), UUID.randomUUID().toString());
 
         Merchant otherMerchant = merchantRepository.save(new Merchant("Other Merchant", "other@example.com"));
         SecurityContextHolder.getContext().setAuthentication(

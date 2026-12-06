@@ -16,9 +16,14 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 import com.finovago.p2p.AbstractIntegrationTest;
 import com.finovago.p2p.config.PostgresTestcontainerInitializer;
 import com.finovago.p2p.dto.AuthResponse;
+import com.finovago.p2p.dto.GiftCardResponse;
 import com.finovago.p2p.model.Merchant;
 import com.finovago.p2p.model.Role;
 import com.finovago.p2p.model.User;
@@ -64,6 +69,13 @@ class GiftCardListIntegrationTest extends AbstractIntegrationTest {
 
     private String merchantAToken;
 
+    // Set up in setUp(): codes are system-generated now, so tests assert against these captured
+    // values instead of literals.
+    private String codeApple;
+    private String codeBanana;
+    private String codeCherry;
+    private List<String> codesSortedAscending;
+
     @BeforeEach
     void setUp() throws Exception {
         // Children before merchants (gift_card, idempotency_key and users all have a FK to merchants) -
@@ -83,10 +95,14 @@ class GiftCardListIntegrationTest extends AbstractIntegrationTest {
         merchantAToken = loginAndGetAccessToken("usera@example.com");
         String merchantBToken = loginAndGetAccessToken("userb@example.com");
 
-        createCard(merchantAToken, "GC-APPLE", 100.0, true);
-        createCard(merchantAToken, "GC-BANANA", 50.0, true);
-        createCard(merchantAToken, "GC-CHERRY", 200.0, false);
-        createCard(merchantBToken, "GC-OTHER", 999.0, true);
+        // Created in this order, back-to-back, so createdAt ordering below matches creation order.
+        codeApple = createCard(merchantAToken, 100.0, true);
+        codeBanana = createCard(merchantAToken, 50.0, true);
+        codeCherry = createCard(merchantAToken, 200.0, false);
+        createCard(merchantBToken, 999.0, true);
+
+        codesSortedAscending = new ArrayList<>(List.of(codeApple, codeBanana, codeCherry));
+        Collections.sort(codesSortedAscending);
     }
 
     private String loginAndGetAccessToken(String email) throws Exception {
@@ -100,12 +116,16 @@ class GiftCardListIntegrationTest extends AbstractIntegrationTest {
         return objectMapper.readValue(body, AuthResponse.class).accessToken();
     }
 
-    private void createCard(String token, String code, double balance, boolean active) throws Exception {
-        mockMvc.perform(post("/api/v1/giftcards/create")
+    /** Creates a card via the public API and returns its system-generated code. */
+    private String createCard(String token, double balance, boolean active) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/giftcards/create")
                         .header(AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"" + code + "\",\"balance\":" + balance + ",\"active\":" + active + "}"))
-                .andExpect(status().isCreated());
+                        .content("{\"balance\":" + balance + ",\"active\":" + active + "}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        return objectMapper.readValue(result.getResponse().getContentAsString(), GiftCardResponse.class).giftCardCode();
     }
 
     @Test
@@ -114,26 +134,33 @@ class GiftCardListIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.content.length()").value(3))
-                .andExpect(jsonPath("$.content[0].giftCardCode").value("GC-APPLE"))
-                .andExpect(jsonPath("$.content[1].giftCardCode").value("GC-BANANA"))
-                .andExpect(jsonPath("$.content[2].giftCardCode").value("GC-CHERRY"));
+                .andExpect(jsonPath("$.content[0].giftCardCode").value(codesSortedAscending.get(0)))
+                .andExpect(jsonPath("$.content[1].giftCardCode").value(codesSortedAscending.get(1)))
+                .andExpect(jsonPath("$.content[2].giftCardCode").value(codesSortedAscending.get(2)));
     }
 
     @Test
     void should_filterByActiveStatus() throws Exception {
+        List<String> activeCodesSorted = new ArrayList<>(List.of(codeApple, codeBanana));
+        Collections.sort(activeCodesSorted);
+
         mockMvc.perform(get("/api/v1/giftcards").param("active", "true").header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(2))
-                .andExpect(jsonPath("$.content[0].giftCardCode").value("GC-APPLE"))
-                .andExpect(jsonPath("$.content[1].giftCardCode").value("GC-BANANA"));
+                .andExpect(jsonPath("$.content[0].giftCardCode").value(activeCodesSorted.get(0)))
+                .andExpect(jsonPath("$.content[1].giftCardCode").value(activeCodesSorted.get(1)));
     }
 
     @Test
     void should_filterByCodeSubstring_caseInsensitive() throws Exception {
-        mockMvc.perform(get("/api/v1/giftcards").param("code", "an").header(AUTHORIZATION, "Bearer " + merchantAToken))
+        // A substring unique to codeBanana's own (random) suffix - still proves the filter matches
+        // on a partial, case-insensitive code fragment, just without a hand-picked literal.
+        String probe = codeBanana.substring(codeBanana.length() - 4).toLowerCase();
+
+        mockMvc.perform(get("/api/v1/giftcards").param("code", probe).header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(1))
-                .andExpect(jsonPath("$.content[0].giftCardCode").value("GC-BANANA"));
+                .andExpect(jsonPath("$.content[0].giftCardCode").value(codeBanana));
     }
 
     @Test
@@ -143,25 +170,26 @@ class GiftCardListIntegrationTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.content.length()").value(2))
-                .andExpect(jsonPath("$.content[0].giftCardCode").value("GC-APPLE"))
-                .andExpect(jsonPath("$.content[1].giftCardCode").value("GC-BANANA"));
+                .andExpect(jsonPath("$.content[0].giftCardCode").value(codesSortedAscending.get(0)))
+                .andExpect(jsonPath("$.content[1].giftCardCode").value(codesSortedAscending.get(1)));
 
         mockMvc.perform(get("/api/v1/giftcards").param("page", "1").param("size", "2").header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].giftCardCode").value("GC-CHERRY"));
+                .andExpect(jsonPath("$.content[0].giftCardCode").value(codesSortedAscending.get(2)));
     }
 
     @Test
     void should_sortByRequestedFieldAndDirection() throws Exception {
+        // Balances: apple=100, banana=50, cherry=200 -> DESC order is cherry, apple, banana.
         mockMvc.perform(get("/api/v1/giftcards")
                         .param("sortBy", "BALANCE")
                         .param("sortDirection", "DESC")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].giftCardCode").value("GC-CHERRY"))
-                .andExpect(jsonPath("$.content[1].giftCardCode").value("GC-APPLE"))
-                .andExpect(jsonPath("$.content[2].giftCardCode").value("GC-BANANA"));
+                .andExpect(jsonPath("$.content[0].giftCardCode").value(codeCherry))
+                .andExpect(jsonPath("$.content[1].giftCardCode").value(codeApple))
+                .andExpect(jsonPath("$.content[2].giftCardCode").value(codeBanana));
     }
 
     @Test
@@ -174,9 +202,9 @@ class GiftCardListIntegrationTest extends AbstractIntegrationTest {
                         .param("sortDirection", "ASC")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].giftCardCode").value("GC-APPLE"))
-                .andExpect(jsonPath("$.content[1].giftCardCode").value("GC-BANANA"))
-                .andExpect(jsonPath("$.content[2].giftCardCode").value("GC-CHERRY"));
+                .andExpect(jsonPath("$.content[0].giftCardCode").value(codeApple))
+                .andExpect(jsonPath("$.content[1].giftCardCode").value(codeBanana))
+                .andExpect(jsonPath("$.content[2].giftCardCode").value(codeCherry));
     }
 
     @Test

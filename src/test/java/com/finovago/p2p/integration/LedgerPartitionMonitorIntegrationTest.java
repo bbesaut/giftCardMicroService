@@ -60,7 +60,6 @@ class LedgerPartitionMonitorIntegrationTest extends AbstractIntegrationTest {
 
     private Long merchantId;
     private Long giftCardId;
-    private static final String CARD_CODE = "PARTITION-CARD";
 
     @BeforeEach
     void setUp() {
@@ -79,8 +78,8 @@ class LedgerPartitionMonitorIntegrationTest extends AbstractIntegrationTest {
                 new UsernamePasswordAuthenticationToken(
                         new AuthenticatedUser("merchant@example.com", "MERCHANT", merchantId, null), null, List.of()));
 
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1)));
-        giftCardId = giftCardRepository.findByMerchantIdAndCardCode(merchantId, CARD_CODE).orElseThrow().getId();
+        String cardCode = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(100.0), true, LocalDate.now().plusYears(1))).giftCardCode();
+        giftCardId = giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow().getId();
     }
 
     @AfterEach

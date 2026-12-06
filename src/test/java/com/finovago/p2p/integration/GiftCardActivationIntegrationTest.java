@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import com.finovago.p2p.AbstractIntegrationTest;
 import com.finovago.p2p.config.PostgresTestcontainerInitializer;
 import com.finovago.p2p.dto.AuthResponse;
+import com.finovago.p2p.dto.GiftCardResponse;
 import com.finovago.p2p.model.Merchant;
 import com.finovago.p2p.model.Role;
 import com.finovago.p2p.model.User;
@@ -38,7 +39,6 @@ import tools.jackson.databind.json.JsonMapper;
 class GiftCardActivationIntegrationTest extends AbstractIntegrationTest {
 
     private static final String PASSWORD = "securePassword123";
-    private static final String CARD_CODE = "ACTV-CODE-001";
 
     @Autowired
     private MockMvc mockMvc;
@@ -97,25 +97,29 @@ class GiftCardActivationIntegrationTest extends AbstractIntegrationTest {
         return objectMapper.readValue(body, AuthResponse.class).accessToken();
     }
 
-    private void createCard(String token, String code, boolean active) throws Exception {
-        mockMvc.perform(post("/api/v1/giftcards/create")
+    /** Creates a card via the public API and returns its system-generated code. */
+    private String createCard(String token, boolean active) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/v1/giftcards/create")
                         .header(AUTHORIZATION, "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"" + code + "\",\"balance\":100.0,\"active\":" + active + "}"))
-                .andExpect(status().isCreated());
+                        .content("{\"balance\":100.0,\"active\":" + active + "}"))
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        return objectMapper.readValue(result.getResponse().getContentAsString(), GiftCardResponse.class).giftCardCode();
     }
 
     @Test
     void should_deactivateOwnCard_and_returnInactiveStatus() throws Exception {
-        createCard(merchantAToken, CARD_CODE, true);
+        String cardCode = createCard(merchantAToken, true);
 
-        mockMvc.perform(post("/api/v1/giftcards/" + CARD_CODE + "/deactivate")
+        mockMvc.perform(post("/api/v1/giftcards/" + cardCode + "/deactivate")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.giftCardCode").value(CARD_CODE))
+                .andExpect(jsonPath("$.giftCardCode").value(cardCode))
                 .andExpect(jsonPath("$.active").value(false));
 
-        mockMvc.perform(get("/api/v1/giftcards/lookup/" + CARD_CODE)
+        mockMvc.perform(get("/api/v1/giftcards/lookup/" + cardCode)
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(false));
@@ -123,15 +127,15 @@ class GiftCardActivationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_reactivateOwnCard_and_returnActiveStatus() throws Exception {
-        createCard(merchantAToken, CARD_CODE, false);
+        String cardCode = createCard(merchantAToken, false);
 
-        mockMvc.perform(post("/api/v1/giftcards/" + CARD_CODE + "/activate")
+        mockMvc.perform(post("/api/v1/giftcards/" + cardCode + "/activate")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.giftCardCode").value(CARD_CODE))
+                .andExpect(jsonPath("$.giftCardCode").value(cardCode))
                 .andExpect(jsonPath("$.active").value(true));
 
-        mockMvc.perform(get("/api/v1/giftcards/lookup/" + CARD_CODE)
+        mockMvc.perform(get("/api/v1/giftcards/lookup/" + cardCode)
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(true));
@@ -139,13 +143,13 @@ class GiftCardActivationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_replaySameStatus_when_deactivatingAlreadyInactiveCard() throws Exception {
-        createCard(merchantAToken, CARD_CODE, true);
+        String cardCode = createCard(merchantAToken, true);
 
-        mockMvc.perform(post("/api/v1/giftcards/" + CARD_CODE + "/deactivate")
+        mockMvc.perform(post("/api/v1/giftcards/" + cardCode + "/deactivate")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(post("/api/v1/giftcards/" + CARD_CODE + "/deactivate")
+        mockMvc.perform(post("/api/v1/giftcards/" + cardCode + "/deactivate")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(false));
@@ -161,14 +165,14 @@ class GiftCardActivationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_returnNotFound_when_merchantDeactivates_anotherMerchantsCard() throws Exception {
-        createCard(merchantAToken, CARD_CODE, true);
+        String cardCode = createCard(merchantAToken, true);
 
-        mockMvc.perform(post("/api/v1/giftcards/" + CARD_CODE + "/deactivate")
+        mockMvc.perform(post("/api/v1/giftcards/" + cardCode + "/deactivate")
                         .header(AUTHORIZATION, "Bearer " + merchantBToken))
                 .andExpect(status().isNotFound());
 
         // Confirms merchant B's failed attempt left merchant A's card untouched.
-        mockMvc.perform(get("/api/v1/giftcards/lookup/" + CARD_CODE)
+        mockMvc.perform(get("/api/v1/giftcards/lookup/" + cardCode)
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(true));
@@ -176,9 +180,9 @@ class GiftCardActivationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_blockRedeem_after_deactivation() throws Exception {
-        createCard(merchantAToken, CARD_CODE, true);
+        String cardCode = createCard(merchantAToken, true);
 
-        mockMvc.perform(post("/api/v1/giftcards/" + CARD_CODE + "/deactivate")
+        mockMvc.perform(post("/api/v1/giftcards/" + cardCode + "/deactivate")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk());
 
@@ -186,7 +190,7 @@ class GiftCardActivationIntegrationTest extends AbstractIntegrationTest {
                         .header(AUTHORIZATION, "Bearer " + merchantAToken)
                         .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"giftCardCode\":\"" + CARD_CODE + "\",\"amount\":10.0}"))
+                        .content("{\"giftCardCode\":\"" + cardCode + "\",\"amount\":10.0}"))
                 .andExpect(request().asyncStarted())
                 .andReturn();
 
@@ -197,14 +201,14 @@ class GiftCardActivationIntegrationTest extends AbstractIntegrationTest {
 
     @Test
     void should_notWriteLedgerEntry_when_deactivating() throws Exception {
-        createCard(merchantAToken, CARD_CODE, true);
+        String cardCode = createCard(merchantAToken, true);
 
-        mockMvc.perform(post("/api/v1/giftcards/" + CARD_CODE + "/deactivate")
+        mockMvc.perform(post("/api/v1/giftcards/" + cardCode + "/deactivate")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk());
 
         // Only the CREATION entry from createCard() should exist - deactivate is not ledgered.
-        mockMvc.perform(get("/api/v1/giftcards/" + CARD_CODE + "/ledger")
+        mockMvc.perform(get("/api/v1/giftcards/" + cardCode + "/ledger")
                         .header(AUTHORIZATION, "Bearer " + merchantAToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))

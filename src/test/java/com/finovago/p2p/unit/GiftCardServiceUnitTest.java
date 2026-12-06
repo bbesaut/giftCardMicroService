@@ -52,6 +52,7 @@ import com.finovago.p2p.model.Merchant;
 import com.finovago.p2p.repository.GiftCardRepository;
 import com.finovago.p2p.repository.MerchantRepository;
 import com.finovago.p2p.security.CurrentUserContext;
+import com.finovago.p2p.service.GiftCardCodeGenerator;
 import com.finovago.p2p.service.GiftCardService;
 import com.finovago.p2p.service.IdempotencyKeyService;
 import com.finovago.p2p.service.LedgerService;
@@ -76,6 +77,9 @@ class GiftCardServiceUnitTest
 
     @Mock
     private LedgerService ledgerService;
+
+    @Mock
+    private GiftCardCodeGenerator giftCardCodeGenerator;
 
     @Mock
     private Executor taskExecutor;
@@ -210,16 +214,17 @@ class GiftCardServiceUnitTest
     }
 
     @Test
-    void should_throw_exception_when_code_already_exists() {
-        String existingCode = "ALREADY_EXISTS";
-        GiftCard fakeExistingCard = new GiftCard(merchant, existingCode, BigDecimal.valueOf(100.0), true, LocalDate.now().plusDays(30));
+    void createGiftCard_usesCodeFromGenerator() {
+        String generatedCode = "TESTME-7F3K9QXZ2P";
+        GiftCard savedCard = new GiftCard(merchant, generatedCode, BigDecimal.valueOf(100.0), true, LocalDate.now().plusDays(30));
 
-        when(giftCardRepository.findByMerchantIdAndCardCode(MERCHANT_ID, existingCode)).thenReturn(Optional.of(fakeExistingCard));
+        when(giftCardCodeGenerator.generateUniqueCode(merchant)).thenReturn(generatedCode);
+        when(giftCardRepository.save(ArgumentMatchers.any(GiftCard.class))).thenReturn(savedCard);
 
-        assertThrows(IllegalArgumentException.class, () ->
-            giftCardService.createGiftCard(new GiftCardCreateRequest(existingCode, BigDecimal.ZERO, false, LocalDate.now().plusDays(30)))
-        );
-        verify(ledgerService, never()).record(any(), any(), any(), any(BigDecimal.class), any(BigDecimal.class), any(), any(), org.mockito.ArgumentMatchers.anyBoolean());
+        var response = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(100.0), true, LocalDate.now().plusDays(30)));
+
+        assertEquals(generatedCode, response.giftCardCode());
+        verify(giftCardRepository, never()).findByMerchantIdAndCardCode(any(), any());
     }
 
     @Test
@@ -228,10 +233,10 @@ class GiftCardServiceUnitTest
         LocalDate expectedDate = LocalDate.now().plusYears(2);
         GiftCard savedCard = new GiftCard(merchant, cardCode, BigDecimal.valueOf(100.0), true, expectedDate);
 
-        when(giftCardRepository.findByMerchantIdAndCardCode(MERCHANT_ID, cardCode)).thenReturn(Optional.empty());
+        when(giftCardCodeGenerator.generateUniqueCode(merchant)).thenReturn(cardCode);
         when(giftCardRepository.save(ArgumentMatchers.any(GiftCard.class))).thenReturn(savedCard);
 
-        var response = giftCardService.createGiftCard(new GiftCardCreateRequest(cardCode, BigDecimal.valueOf(100.0), true, null));
+        var response = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(100.0), true, null));
 
         assertEquals(expectedDate, response.expirationDate());
         assertEquals(savedCard.getCreatedAt(), response.createdAt());

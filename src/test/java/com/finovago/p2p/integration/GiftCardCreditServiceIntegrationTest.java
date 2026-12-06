@@ -65,7 +65,6 @@ class GiftCardCreditServiceIntegrationTest extends AbstractIntegrationTest {
 
     private Merchant merchant;
     private Long merchantId;
-    private static final String CARD_CODE = "CREDIT-CARD";
 
     @BeforeEach
     void setUp() {
@@ -108,14 +107,14 @@ class GiftCardCreditServiceIntegrationTest extends AbstractIntegrationTest {
         User human = userRepository.save(TestUsers.verified("employee-credit-test@example.com", "hashed", Role.MERCHANT, merchant, false));
         authenticateAs(human);
 
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(50.0), true, LocalDate.now().plusYears(1)));
+        String cardCode = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(50.0), true, LocalDate.now().plusYears(1))).giftCardCode();
 
         CreditResponse response = giftCardCreditService.credit(
-                new CreditRequest(CARD_CODE, BigDecimal.valueOf(15.0), "Support ticket #42"),
+                new CreditRequest(cardCode, BigDecimal.valueOf(15.0), "Support ticket #42"),
                 UUID.randomUUID().toString());
 
         assertEquals("SUCCESS", response.status());
-        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, CARD_CODE).orElseThrow();
+        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow();
         assertMoneyEquals(BigDecimal.valueOf(65.0), card.getBalance());
 
         List<LedgerEntry> entries = ledgerEntryRepository.findByGiftCardIdOrderByCreatedAtAsc(card.getId());
@@ -128,15 +127,15 @@ class GiftCardCreditServiceIntegrationTest extends AbstractIntegrationTest {
     void should_reject_credit_when_caller_is_authenticated_via_api_key() {
         User human = userRepository.save(TestUsers.verified("employee-credit-test-2@example.com", "hashed", Role.MERCHANT, merchant, false));
         authenticateAs(human);
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(50.0), true, LocalDate.now().plusYears(1)));
+        String cardCode = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(50.0), true, LocalDate.now().plusYears(1))).giftCardCode();
 
         authenticateViaApiKey();
 
-        CreditRequest request = new CreditRequest(CARD_CODE, BigDecimal.valueOf(15.0), "Should be rejected");
+        CreditRequest request = new CreditRequest(cardCode, BigDecimal.valueOf(15.0), "Should be rejected");
 
         assertThrows(ServiceAccountNotAllowedException.class, () -> giftCardCreditService.credit(request, UUID.randomUUID().toString()));
 
-        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, CARD_CODE).orElseThrow();
+        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow();
         assertMoneyEquals(BigDecimal.valueOf(50.0), card.getBalance());
     }
 
@@ -144,7 +143,7 @@ class GiftCardCreditServiceIntegrationTest extends AbstractIntegrationTest {
     void should_throw_exception_when_crediting_another_merchants_card() {
         User human = userRepository.save(TestUsers.verified("employee-credit-test-3@example.com", "hashed", Role.MERCHANT, merchant, false));
         authenticateAs(human);
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(50.0), true, LocalDate.now().plusYears(1)));
+        String cardCode = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(50.0), true, LocalDate.now().plusYears(1))).giftCardCode();
 
         Merchant otherMerchant = merchantRepository.save(new Merchant("Other Merchant", "other-credit-test@example.com"));
         User otherHuman = userRepository.save(TestUsers.verified("other-credit-test@example.com", "hashed", Role.MERCHANT, otherMerchant, false));
@@ -152,7 +151,7 @@ class GiftCardCreditServiceIntegrationTest extends AbstractIntegrationTest {
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(otherUser, null, List.of()));
 
-        CreditRequest request = new CreditRequest(CARD_CODE, BigDecimal.valueOf(5.0), "reason");
+        CreditRequest request = new CreditRequest(cardCode, BigDecimal.valueOf(5.0), "reason");
 
         assertThrows(UnknownGiftCardException.class, () -> giftCardCreditService.credit(request, UUID.randomUUID().toString()));
     }

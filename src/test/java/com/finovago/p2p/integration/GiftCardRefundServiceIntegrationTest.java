@@ -70,7 +70,7 @@ class GiftCardRefundServiceIntegrationTest extends AbstractIntegrationTest {
 
     private Long merchantId;
     private Long userId;
-    private static final String CARD_CODE = "REFUND-CARD";
+    private String cardCode;
 
     @BeforeEach
     void setUp() {
@@ -102,12 +102,12 @@ class GiftCardRefundServiceIntegrationTest extends AbstractIntegrationTest {
     }
 
     private Long createCardAndRedeem(BigDecimal initialBalance, BigDecimal redeemAmount) {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, initialBalance, true, LocalDate.now().plusYears(1)));
+        cardCode = giftCardService.createGiftCard(new GiftCardCreateRequest(initialBalance, true, LocalDate.now().plusYears(1))).giftCardCode();
         CompletableFuture<RedemptionResponse> future = giftCardService.redeemGiftCardAsync(
-                new RedemptionRequest(redeemAmount, CARD_CODE), UUID.randomUUID().toString());
+                new RedemptionRequest(redeemAmount, cardCode), UUID.randomUUID().toString());
         future.join();
 
-        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, CARD_CODE).orElseThrow();
+        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow();
         List<LedgerEntry> entries = ledgerEntryRepository.findByGiftCardIdOrderByCreatedAtAsc(card.getId());
         return entries.stream()
                 .filter(e -> e.getEntryType() == LedgerEntryType.REDEMPTION)
@@ -120,11 +120,11 @@ class GiftCardRefundServiceIntegrationTest extends AbstractIntegrationTest {
         Long redemptionEntryId = createCardAndRedeem(BigDecimal.valueOf(100.0), BigDecimal.valueOf(40.0));
 
         RefundResponse response = giftCardRefundService.refund(
-                new RefundRequest(CARD_CODE, BigDecimal.valueOf(40.0), redemptionEntryId, null),
+                new RefundRequest(cardCode, BigDecimal.valueOf(40.0), redemptionEntryId, null),
                 UUID.randomUUID().toString());
 
         assertEquals("SUCCESS", response.status());
-        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, CARD_CODE).orElseThrow();
+        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow();
         assertMoneyEquals(BigDecimal.valueOf(100.0), card.getBalance());
 
         List<LedgerEntry> entries = ledgerEntryRepository.findByGiftCardIdOrderByCreatedAtAsc(card.getId());
@@ -138,22 +138,22 @@ class GiftCardRefundServiceIntegrationTest extends AbstractIntegrationTest {
         Long redemptionEntryId = createCardAndRedeem(BigDecimal.valueOf(100.0), BigDecimal.valueOf(40.0));
 
         giftCardRefundService.refund(
-                new RefundRequest(CARD_CODE, BigDecimal.valueOf(25.0), redemptionEntryId, null),
+                new RefundRequest(cardCode, BigDecimal.valueOf(25.0), redemptionEntryId, null),
                 UUID.randomUUID().toString());
 
         assertThrows(RefundExceedsOriginalAmountException.class, () -> giftCardRefundService.refund(
-                new RefundRequest(CARD_CODE, BigDecimal.valueOf(20.0), redemptionEntryId, null),
+                new RefundRequest(cardCode, BigDecimal.valueOf(20.0), redemptionEntryId, null),
                 UUID.randomUUID().toString()));
     }
 
     @Test
     void should_reject_refund_of_a_non_redemption_entry() {
-        giftCardService.createGiftCard(new GiftCardCreateRequest(CARD_CODE, BigDecimal.valueOf(50.0), true, LocalDate.now().plusYears(1)));
-        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, CARD_CODE).orElseThrow();
+        cardCode = giftCardService.createGiftCard(new GiftCardCreateRequest(BigDecimal.valueOf(50.0), true, LocalDate.now().plusYears(1))).giftCardCode();
+        GiftCard card = giftCardRepository.findByMerchantIdAndCardCode(merchantId, cardCode).orElseThrow();
         LedgerEntry creationEntry = ledgerEntryRepository.findByGiftCardIdOrderByCreatedAtAsc(card.getId()).get(0);
 
         assertThrows(InvalidRefundTargetException.class, () -> giftCardRefundService.refund(
-                new RefundRequest(CARD_CODE, BigDecimal.valueOf(10.0), creationEntry.getId(), null),
+                new RefundRequest(cardCode, BigDecimal.valueOf(10.0), creationEntry.getId(), null),
                 UUID.randomUUID().toString()));
     }
 
@@ -163,14 +163,14 @@ class GiftCardRefundServiceIntegrationTest extends AbstractIntegrationTest {
 
         Merchant otherMerchant = merchantRepository.save(new Merchant("Other Merchant", "other-refund-test@example.com"));
         Long otherUserId = userRepository.save(TestUsers.verified("other-refund-test@example.com", "hashed", Role.MERCHANT, otherMerchant)).getId();
-        giftCardRepository.save(new GiftCard(otherMerchant, CARD_CODE, BigDecimal.valueOf(10.0), true, LocalDate.now().plusYears(1)));
+        giftCardRepository.save(new GiftCard(otherMerchant, cardCode, BigDecimal.valueOf(10.0), true, LocalDate.now().plusYears(1)));
 
         AuthenticatedUser otherUser = new AuthenticatedUser("other-refund-test@example.com", "MERCHANT", otherMerchant.getId(), otherUserId);
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(otherUser, null, List.of()));
 
         assertThrows(LedgerEntryNotFoundException.class, () -> giftCardRefundService.refund(
-                new RefundRequest(CARD_CODE, BigDecimal.valueOf(5.0), redemptionEntryId, null),
+                new RefundRequest(cardCode, BigDecimal.valueOf(5.0), redemptionEntryId, null),
                 UUID.randomUUID().toString()));
     }
 
@@ -185,7 +185,7 @@ class GiftCardRefundServiceIntegrationTest extends AbstractIntegrationTest {
                 new UsernamePasswordAuthenticationToken(otherUser, null, List.of()));
 
         assertThrows(UnknownGiftCardException.class, () -> giftCardRefundService.refund(
-                new RefundRequest(CARD_CODE, BigDecimal.valueOf(5.0), 1L, null),
+                new RefundRequest(cardCode, BigDecimal.valueOf(5.0), 1L, null),
                 UUID.randomUUID().toString()));
     }
 
@@ -198,7 +198,7 @@ class GiftCardRefundServiceIntegrationTest extends AbstractIntegrationTest {
                 new UsernamePasswordAuthenticationToken(apiKeyCaller, null, List.of()));
 
         RefundResponse response = giftCardRefundService.refund(
-                new RefundRequest(CARD_CODE, BigDecimal.valueOf(40.0), redemptionEntryId, null),
+                new RefundRequest(cardCode, BigDecimal.valueOf(40.0), redemptionEntryId, null),
                 UUID.randomUUID().toString());
 
         assertEquals("SUCCESS", response.status());
